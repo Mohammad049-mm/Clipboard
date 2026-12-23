@@ -1,6 +1,6 @@
 # Clipboard
 
-Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vorschau für Bilder, Videos und Links.
+Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vorschau für Bilder,Text, Videos und Links.
 
 
 
