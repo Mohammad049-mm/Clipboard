@@ -17,7 +17,7 @@ Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vors
 ## Highlights
 - **Sofort startklar:** Kein manuelles Einrichten von Icons, Shortcuts oder Hintergrunddiensten nötig.
 - **Live-Vorschau:** Automatische Thumbnails für Bilder & Videos (`ffmpeg`), Link-Karten mit Browser-Button und Textvorschau.
-- **Filter & Suche:** Schnellfilter (*Alle*, *Bilder*, *Videos*, *Links*, *Gepinnt*) und Echtzeit-Suchleiste.
+- **Filter & Suche:** Schnellfilter (*Alle*, *Text*, *Bilder*, *Videos*, *Links*, *Gepinnt*) und Echtzeit-Suchleiste.
 
 ## Installation (Fedora / RPM – Empfohlen)
 Lade die fertige Datei `clipboard-1.0.0-1.x86_64.rpm` herunter und installiere sie per Doppelklick oder im Terminal:
@@ -30,8 +30,8 @@ sudo dnf install ./clipboard-1.0.0-1.x86_64.rpm
 
 ## Installation (Andere Linux-Distributionen)
 ```bash
-git clone https://github.com/Mohammad049-mm/Clipboard-.git
-cd clipboard
+git clone https://github.com/Mohammad049-mm/Clipboard.git
+cd Clipboard
 ./install.sh
 ```
 
