@@ -114,7 +114,7 @@ class ClipboardApp(Adw.Application):
     def __init__(self):
         super().__init__(
             application_id="org.local.ClipboardApp",
-            flags=Gio.ApplicationFlags.FLAGS_NONE,
+            flags=Gio.ApplicationFlags.NON_UNIQUE,
         )
         self.win = None
         self.history = self.load_history()
@@ -266,6 +266,27 @@ class ClipboardApp(Adw.Application):
         if btn.get_active():
             self.active_filter = key
             self.refresh_list()
+
+    def start_wayland_watcher(self):
+        if os.environ.get("XDG_SESSION_TYPE") != "wayland":
+            return
+        try:
+            proc = subprocess.Popen(
+                ["wl-paste", "--watch", "echo", "changed"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            if proc.stdout:
+                GLib.io_add_watch(proc.stdout, GLib.IO_IN, self.on_wayland_event)
+        except OSError:
+            return
+
+    def on_wayland_event(self, source, _condition):
+        line = source.readline()
+        if line:
+            self.read_current_clipboard()
+        return True
 
     def read_current_clipboard(self):
         formats = self.clipboard.get_formats()
