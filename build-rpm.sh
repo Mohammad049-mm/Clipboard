@@ -42,7 +42,6 @@ mkdir -p %{buildroot}%{_sysconfdir}/xdg/autostart
 
 install -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 install -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
-ln -s io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/clipboard.desktop
 sed 's|Exec=/usr/bin/clipboard|Exec=/usr/bin/clipboard --background|' io.github.mohammad049.Clipboard.desktop > %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
 chmod 0644 %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
 install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
@@ -73,7 +72,6 @@ fi
 %files
 %attr(0755, root, root) %{_bindir}/clipboard
 %{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
-%{_datadir}/applications/clipboard.desktop
 %{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
 %{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
 
