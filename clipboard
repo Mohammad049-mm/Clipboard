@@ -111,13 +111,13 @@ row.clip-row:selected {
 """
 
 
-GLib.set_prgname("org.local.ClipboardApp")
+GLib.set_prgname("io.github.mohammad049.Clipboard")
 
 class ClipboardApp(Adw.Application):
     def __init__(self):
         super().__init__(
-            application_id="org.local.ClipboardApp",
-            flags=Gio.ApplicationFlags.NON_UNIQUE,
+            application_id="io.github.mohammad049.Clipboard",
+            flags=Gio.ApplicationFlags.FLAGS_NONE,
         )
         self.win = None
         self.history = self.load_history()
@@ -164,7 +164,7 @@ class ClipboardApp(Adw.Application):
             return
 
         self.win = Adw.ApplicationWindow(application=self, title="Clipboard")
-        self.win.set_icon_name("org.local.ClipboardApp")
+        self.win.set_icon_name("io.github.mohammad049.Clipboard")
         self.win.set_default_size(740, 500)
         self.win.add_css_class("app-window")
         self.win.connect("close-request", self.on_close_request)
@@ -630,8 +630,8 @@ class ClipboardApp(Adw.Application):
             self.clipboard.set(text)
         self.count_label.set_text("✓ In Zwischenablage kopiert")
 
-    def on_close_request(self, *_):
-        self.count_label.set_text("✓ In Zwischenablage kopiert")
+    def on_close_request(self, _win):
+        self.win.set_visible(False)
         return True
 
     def on_key_pressed(self, _, keyval, keycode, state):

@@ -8,7 +8,7 @@ mkdir -p "$WORKDIR/SOURCES/clipboard-1.0.0"
 cp ./clipboard ./icon.png "$WORKDIR/SOURCES/clipboard-1.0.0/"
 chmod 0755 "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard"
 
-printf '[Desktop Entry]\nType=Application\nName=Clipboard\nComment=GTK4 / Libadwaita Clipboard\nExec=/usr/bin/clipboard\nIcon=org.local.ClipboardApp\nTerminal=false\nCategories=Utility;\nStartupWMClass=org.local.ClipboardApp\n' > "$WORKDIR/SOURCES/clipboard-1.0.0/org.local.ClipboardApp.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Clipboard\nComment=GTK4 / Libadwaita Clipboard\nExec=/usr/bin/clipboard\nIcon=io.github.mohammad049.Clipboard\nTerminal=false\nCategories=Utility;\nStartupWMClass=io.github.mohammad049.Clipboard\n' > "$WORKDIR/SOURCES/clipboard-1.0.0/io.github.mohammad049.Clipboard.desktop"
 
 tar -czf "$WORKDIR/SOURCES/clipboard-1.0.0.tar.gz" -C "$WORKDIR/SOURCES" clipboard-1.0.0
 
@@ -41,10 +41,11 @@ mkdir -p %{buildroot}%{_datadir}/icons/hicolor/128x128/apps
 mkdir -p %{buildroot}%{_sysconfdir}/xdg/autostart
 
 install -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
-install -m 0644 org.local.ClipboardApp.desktop %{buildroot}%{_datadir}/applications/org.local.ClipboardApp.desktop
-sed 's|Exec=/usr/bin/clipboard|Exec=/usr/bin/clipboard --background|' org.local.ClipboardApp.desktop > %{buildroot}%{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
-chmod 0644 %{buildroot}%{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
-install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/org.local.ClipboardApp.png
+install -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
+ln -s io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/clipboard.desktop
+sed 's|Exec=/usr/bin/clipboard|Exec=/usr/bin/clipboard --background|' io.github.mohammad049.Clipboard.desktop > %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
+chmod 0644 %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
+install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
 
 %post
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
@@ -71,9 +72,10 @@ fi
 
 %files
 %attr(0755, root, root) %{_bindir}/clipboard
-%{_datadir}/applications/org.local.ClipboardApp.desktop
-%{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
-%{_datadir}/icons/hicolor/128x128/apps/org.local.ClipboardApp.png
+%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
+%{_datadir}/applications/clipboard.desktop
+%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
+%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
 
 %changelog
 * Wed Dec 23 2026 Mohammad <mohammad@localhost> - 1.0.0-1
