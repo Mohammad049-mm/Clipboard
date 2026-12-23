@@ -197,6 +197,7 @@ class ClipboardApp(Adw.Application):
         filter_box.add_css_class("filter-bar")
         filters = [
             ("all", "Alle"),
+            ("text", "Text"),
             ("image", "Bilder"),
             ("video", "Videos"),
             ("link", "Links"),
@@ -255,6 +256,7 @@ class ClipboardApp(Adw.Application):
 
         self.clipboard = Gdk.Display.get_default().get_clipboard()
         GLib.timeout_add(600, self.read_current_clipboard)
+        self.start_wayland_watcher()
 
     def on_active_changed(self, win, _):
         if not win.is_active():
