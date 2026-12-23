@@ -2,9 +2,7 @@
 
 Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vorschau für Bilder, Videos und Links.
 
-**Alles ist komplett vorkonfiguriert und sofort einsatzbereit:** Nach der Installation sind App-Icon, Hintergrund-Überwachung (Wayland & X11), Autostart sowie die Tastenkombination **`Super + .`** (Windows-Taste + Punkt) automatisch eingerichtet.
 
-![Clipboard Vorschau](https://github.com)
 
 ## Bedienung
 - **`Super + .` (Windows-Taste + Punkt):** Öffnet das Clipboard-Fenster jederzeit.
