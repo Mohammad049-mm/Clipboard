@@ -422,6 +422,17 @@ class ClipboardApp(Adw.Application):
         box.append(img)
         return box
 
+    def show_empty_preview(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, vexpand=True, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        icon = Gtk.Image.new_from_icon_name("edit-paste-symbolic")
+        icon.set_pixel_size(52)
+        icon.set_opacity(0.25)
+        lbl = Gtk.Label(label="Kopiere Text, Links, Bilder oder Dateien")
+        lbl.add_css_class("dim-label")
+        box.append(icon)
+        box.append(lbl)
+        self.preview_box.append(box)
+
     def on_row_selected(self, _, row):
         while (child := self.preview_box.get_first_child()):
             self.preview_box.remove(child)
