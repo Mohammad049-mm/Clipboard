@@ -243,7 +243,7 @@ class ClipboardApp(Adw.Application):
         self.count_label.add_css_class("dim-label")
         footer.append(self.count_label)
 
-        hint_lbl = Gtk.Label(label="↵ Einfügen   •   Esc Schließen")
+        hint_lbl = Gtk.Label(label="↵ Kopieren   •   Esc Schließen")
         hint_lbl.add_css_class("dim-label")
         footer.append(hint_lbl)
         root.append(footer)
