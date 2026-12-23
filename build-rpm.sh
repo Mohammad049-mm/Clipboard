@@ -51,10 +51,13 @@ mkdir -p %{buildroot}%{_sysconfdir}/xdg/autostart
 
 install -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 install -m 0644 org.local.ClipboardApp.desktop %{buildroot}%{_datadir}/applications/org.local.ClipboardApp.desktop
-install -m 0644 org.local.ClipboardApp.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
+sed 's|Exec=/usr/bin/clipboard|Exec=/usr/bin/clipboard --background|' org.local.ClipboardApp.desktop > %{buildroot}%{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
+chmod 0644 %{buildroot}%{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
 install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/org.local.ClipboardApp.png
 
 %post
+gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+update-desktop-database /usr/share/applications 2>/dev/null || true
 TARGET_USER="${SUDO_USER:-$(logname 2>/dev/null || true)}"
 if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
     TARGET_UID=$(id -u "$TARGET_USER" 2>/dev/null || true)

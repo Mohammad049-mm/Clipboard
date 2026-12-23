@@ -1,3 +1,4 @@
+import sys
 #!/usr/bin/env python3
 import json
 import os
@@ -154,6 +155,7 @@ class ClipboardApp(Adw.Application):
 
     def do_activate(self):
         if self.win is not None:
+            if "--background" not in sys.argv:
             self.win.present()
             self.search.grab_focus()
             self.refresh_list()
@@ -251,7 +253,8 @@ class ClipboardApp(Adw.Application):
 
         self.win.set_content(root)
         self.refresh_list()
-        self.win.present()
+        if "--background" not in sys.argv:
+            self.win.present()
         self.search.grab_focus()
 
         self.clipboard = Gdk.Display.get_default().get_clipboard()
@@ -260,7 +263,7 @@ class ClipboardApp(Adw.Application):
 
     def on_active_changed(self, win, _):
         if not win.is_active():
-            self.win.set_visible(False)
+            self.count_label.set_text("✓ In Zwischenablage kopiert")
 
     def on_filter_toggled(self, btn, key):
         if btn.get_active():
@@ -626,7 +629,7 @@ class ClipboardApp(Adw.Application):
         self.count_label.set_text("✓ In Zwischenablage kopiert")
 
     def on_close_request(self, *_):
-        self.win.set_visible(False)
+        self.count_label.set_text("✓ In Zwischenablage kopiert")
         return True
 
     def on_key_pressed(self, _, keyval, keycode, state):
