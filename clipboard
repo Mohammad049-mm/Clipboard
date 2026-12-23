@@ -111,6 +111,8 @@ row.clip-row:selected {
 """
 
 
+GLib.set_prgname("org.local.ClipboardApp")
+
 class ClipboardApp(Adw.Application):
     def __init__(self):
         super().__init__(
