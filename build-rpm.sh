@@ -6,22 +6,13 @@ mkdir -p "$WORKDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
 mkdir -p "$WORKDIR/SOURCES/clipboard-1.0.0"
 cp ./clipboard ./icon.png "$WORKDIR/SOURCES/clipboard-1.0.0/"
+chmod 0755 "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard"
 
-cat << 'EOD' > "$WORKDIR/SOURCES/clipboard-1.0.0/org.local.ClipboardApp.desktop"
-[Desktop Entry]
-Type=Application
-Name=Clipboard
-Comment=GTK4 / Libadwaita Clipboard
-Exec=/usr/bin/clipboard
-Icon=org.local.ClipboardApp
-Terminal=false
-Categories=Utility;
-StartupWMClass=org.local.ClipboardApp
-EOD
+printf '[Desktop Entry]\nType=Application\nName=Clipboard\nComment=GTK4 / Libadwaita Clipboard\nExec=/usr/bin/clipboard\nIcon=org.local.ClipboardApp\nTerminal=false\nCategories=Utility;\nStartupWMClass=org.local.ClipboardApp\n' > "$WORKDIR/SOURCES/clipboard-1.0.0/org.local.ClipboardApp.desktop"
 
 tar -czf "$WORKDIR/SOURCES/clipboard-1.0.0.tar.gz" -C "$WORKDIR/SOURCES" clipboard-1.0.0
 
-cat << 'EOD' > "$WORKDIR/SPECS/clipboard.spec"
+cat > "$WORKDIR/SPECS/clipboard.spec" << 'SPEC_END'
 %global debug_package %{nil}
 
 Name:           clipboard
@@ -58,6 +49,7 @@ install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/org.
 %post
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 update-desktop-database /usr/share/applications 2>/dev/null || true
+
 TARGET_USER="${SUDO_USER:-$(logname 2>/dev/null || true)}"
 if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
     TARGET_UID=$(id -u "$TARGET_USER" 2>/dev/null || true)
@@ -78,11 +70,15 @@ if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
 fi
 
 %files
-%{_bindir}/clipboard
+%attr(0755, root, root) %{_bindir}/clipboard
 %{_datadir}/applications/org.local.ClipboardApp.desktop
 %{_sysconfdir}/xdg/autostart/org.local.ClipboardApp.desktop
 %{_datadir}/icons/hicolor/128x128/apps/org.local.ClipboardApp.png
-EOD
+
+%changelog
+* Wed Dec 23 2026 Mohammad <mohammad@localhost> - 1.0.0-1
+- Release with executable permissions, icon cache update and background autostart
+SPEC_END
 
 rpmbuild --define "_topdir $WORKDIR" -bb "$WORKDIR/SPECS/clipboard.spec"
 rm -f ./clipboard-*.rpm

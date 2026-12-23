@@ -1,5 +1,5 @@
-import sys
 #!/usr/bin/env python3
+import sys
 import json
 import os
 import signal
@@ -156,7 +156,7 @@ class ClipboardApp(Adw.Application):
     def do_activate(self):
         if self.win is not None:
             if "--background" not in sys.argv:
-            self.win.present()
+                self.win.present()
             self.search.grab_focus()
             self.refresh_list()
             return
