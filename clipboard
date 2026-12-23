@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+import json
+import os
+import signal
+import subprocess
+import time
+from urllib.parse import unquote
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+DATA_DIR = os.path.expanduser("~/.local/share/clipboard-app")
+IMG_DIR = os.path.join(DATA_DIR, "images")
+THUMB_DIR = os.path.join(DATA_DIR, "thumbs")
+HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
+os.makedirs(IMG_DIR, exist_ok=True)
+os.makedirs(THUMB_DIR, exist_ok=True)
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".heic"}
+VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv"}
+
+CSS = """
+window.app-window {
+    background-color: rgba(28, 28, 30, 0.94);
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.top-bar {
+    padding: 12px 14px 8px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+entry.app-search {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    font-size: 1.15em;
+    padding: 4px 6px;
+}
+.filter-bar {
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.segmented-bar {
+    background-color: rgba(0, 0, 0, 0.35);
+    border-radius: 9px;
+    padding: 3px;
+    margin: 8px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+togglebutton.filter-pill {
+    background: none;
+    background-image: none;
+    box-shadow: none;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 0.85em;
+    color: rgba(255, 255, 255, 0.6);
+}
+togglebutton.filter-pill:checked {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+row.clip-row {
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin: 2px 8px;
+}
+row.clip-row:selected {
+    background-color: #0A84FF;
+    color: #ffffff;
+}
+.thumb-box {
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+.shortcut-badge {
+    font-family: monospace;
+    font-size: 0.78em;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+.preview-pane {
+    background-color: rgba(20, 20, 22, 0.65);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 16px;
+}
+.preview-text {
+    font-size: 0.95em;
+    line-height: 1.45;
+}
+.meta-card {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.footer-bar {
+    padding: 6px 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(22, 22, 24, 0.85);
+    font-size: 0.82em;
+}
+"""
+
+
+class ClipboardApp(Adw.Application):
+    def __init__(self):
+        super().__init__(
+            application_id="org.local.ClipboardApp",
+            flags=Gio.ApplicationFlags.FLAGS_NONE,
+        )
+        self.win = None
+        self.history = self.load_history()
+        self.last_text = ""
+        self.last_image_bytes = None
+        self.active_filter = "all"
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS.encode())
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+    def load_history(self):
+        if os.path.exists(HISTORY_FILE):
+            try:
+                with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, json.JSONDecodeError):
+                return []
+        return []
+
+    def save_history(self):
+        try:
+            pinned = [i for i in self.history if i.get("pinned")]
+            unpinned = [i for i in self.history if not i.get("pinned")][:100]
+            self.history = pinned + unpinned
+            with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+                json.dump(self.history, f, ensure_ascii=False, indent=2)
+        except (OSError, GLib.Error, subprocess.SubprocessError):
+            return
+
+    def do_activate(self):
+        if self.win is not None:
+            self.win.present()
+            self.search.grab_focus()
+            self.refresh_list()
+            return
+
+        self.win = Adw.ApplicationWindow(application=self, title="Clipboard")
+        self.win.set_icon_name("org.local.ClipboardApp")
+        self.win.set_default_size(740, 500)
+        self.win.add_css_class("app-window")
+        self.win.connect("close-request", self.on_close_request)
+        # disabled auto-hide
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", self.on_key_pressed)
+        self.win.add_controller(key_ctrl)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
+        # Spotlight-ähnliche Suchleiste oben (ohne dicke HeaderBar)
+        top_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_box.add_css_class("top-bar")
+
+        search_icon = Gtk.Image.new_from_icon_name("system-search-symbolic")
+        search_icon.set_opacity(0.6)
+        top_box.append(search_icon)
+
+        self.search = Gtk.Entry(placeholder_text="In Zwischenablage suchen...", hexpand=True)
+        self.search.add_css_class("app-search")
+        self.search.connect("changed", self.refresh_list)
+        self.search.connect("activate", self.activate_selected_row)
+        top_box.append(self.search)
+
+        clear_btn = Gtk.Button(icon_name="user-trash-symbolic", has_frame=False, tooltip_text="Ungepinnte löschen")
+        clear_btn.set_opacity(0.6)
+        clear_btn.connect("clicked", self.clear_unpinned)
+        top_box.append(clear_btn)
+        root.append(top_box)
+
+        # Filter-Tabs
+        filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        filter_box.add_css_class("filter-bar")
+        filters = [
+            ("all", "Alle"),
+            ("image", "Bilder"),
+            ("video", "Videos"),
+            ("link", "Links"),
+            ("pinned", "Gepinnt"),
+        ]
+        first_btn = None
+        for key, label_text in filters:
+            btn = Gtk.ToggleButton(label=label_text)
+            btn.add_css_class("filter-pill")
+            if first_btn is None:
+                first_btn = btn
+                btn.set_active(True)
+            else:
+                btn.set_group(first_btn)
+            btn.connect("toggled", self.on_filter_toggled, key)
+            filter_box.append(btn)
+        root.append(filter_box)
+
+        # Zweispaltiges macOS-Layout: Links Liste, Rechts große Vorschau
+        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True)
+        paned.set_position(360)
+
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.set_activate_on_single_click(False)
+        self.listbox.connect("row-activated", self.on_row_activated)
+        self.listbox.connect("row-selected", self.on_row_selected)
+
+        left_scroll = Gtk.ScrolledWindow()
+        left_scroll.set_child(self.listbox)
+        paned.set_start_child(left_scroll)
+
+        # Rechte Vorschau-Spalte
+        self.preview_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.preview_box.add_css_class("preview-pane")
+        paned.set_end_child(self.preview_box)
+
+        root.append(paned)
+
+        # Dezente macOS Statusleiste unten
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        footer.add_css_class("footer-bar")
+        self.count_label = Gtk.Label(label="0 Einträge", xalign=0, hexpand=True)
+        self.count_label.add_css_class("dim-label")
+        footer.append(self.count_label)
+
+        hint_lbl = Gtk.Label(label="↵ Einfügen   •   Esc Schließen")
+        hint_lbl.add_css_class("dim-label")
+        footer.append(hint_lbl)
+        root.append(footer)
+
+        self.win.set_content(root)
+        self.refresh_list()
+        self.win.present()
+        self.search.grab_focus()
+
+        self.clipboard = Gdk.Display.get_default().get_clipboard()
+        GLib.timeout_add(600, self.read_current_clipboard)
+
+    def on_active_changed(self, win, _):
+        if not win.is_active():
+            self.win.set_visible(False)
+
+    def on_filter_toggled(self, btn, key):
+        if btn.get_active():
+            self.active_filter = key
+            self.refresh_list()
+
+    def read_current_clipboard(self):
+        formats = self.clipboard.get_formats()
+        if formats.contain_gtype(Gdk.Texture):
+            self.clipboard.read_texture_async(None, self.on_texture_read)
+        else:
+            self.clipboard.read_text_async(None, self.on_text_read)
+        return True
+
+    def on_texture_read(self, clipboard, result):
+        try:
+            texture = clipboard.read_texture_finish(result)
+            if not texture:
+                return
+            png_bytes = texture.save_to_png_bytes().get_data()
+            if png_bytes == self.last_image_bytes:
+                return
+            self.last_image_bytes = png_bytes
+
+            filename = f"clip_{int(time.time() * 1000)}.png"
+            filepath = os.path.join(IMG_DIR, filename)
+            with open(filepath, "wb") as f:
+                f.write(png_bytes)
+
+            self.history.insert(0, {
+                "type": "image_data",
+                "text": filepath,
+                "timestamp": time.time(),
+                "pinned": False,
+            })
+            self.save_history()
+            self.refresh_list()
+        except (OSError, GLib.Error, subprocess.SubprocessError):
+            return
+    def on_text_read(self, clipboard, result):
+        try:
+            text = clipboard.read_text_finish(result)
+            if text and text != self.last_text:
+                self.last_text = text
+                existing = next((i for i in self.history if i["text"] == text), None)
+                pinned = existing["pinned"] if existing else False
+                if existing:
+                    self.history.remove(existing)
+                self.history.insert(0, {
+                    "type": "text",
+                    "text": text,
+                    "timestamp": time.time(),
+                    "pinned": pinned,
+                })
+                self.save_history()
+                self.refresh_list()
+        except (OSError, GLib.Error, subprocess.SubprocessError):
+            return
+
+    def format_time_ago(self, ts):
+        diff = int(time.time() - ts)
+        if diff < 60:
+            return "Gerade eben"
+        if diff < 3600:
+            return f"Vor {diff // 60} Min."
+        if diff < 86400:
+            return f"Vor {diff // 3600} Std."
+        return f"Vor {diff // 86400} Tagen"
+
+    def format_size(self, path):
+        try:
+            size = os.path.getsize(path)
+            for unit in ["B", "KB", "MB", "GB"]:
+                if size < 1024:
+                    return f"{size:.1f} {unit}" if unit != "B" else f"{size} B"
+                size /= 1024
+        except OSError:
+            return ""
+        return ""
+
+    def get_video_thumb(self, video_path):
+        thumb_name = f"{abs(hash(video_path))}.jpg"
+        thumb_path = os.path.join(THUMB_DIR, thumb_name)
+        if os.path.exists(thumb_path):
+            return thumb_path
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", video_path, "-ss", "00:00:01", "-vframes", "1", "-vf", "scale=320:-1", thumb_path],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            )
+            if os.path.exists(thumb_path):
+                return thumb_path
+        except (OSError, GLib.Error, subprocess.SubprocessError):
+            return None
+        return None
+
+    def analyze_item(self, item):
+        raw_text = item["text"]
+        ts_str = self.format_time_ago(item.get("timestamp", time.time()))
+        if item.get("type") == "image_data" and os.path.exists(raw_text):
+            size_str = self.format_size(raw_text)
+            return "image", "Screenshot / Bild", f"{ts_str} • {size_str}", raw_text, raw_text
+
+        lines = [line.strip() for line in raw_text.strip().splitlines() if line.strip()]
+        if not lines:
+            return "text", "", ts_str, None, None
+
+        first_line = lines[0].strip('"')
+        if first_line.startswith("file://"):
+            first_line = unquote(first_line[7:])
+        if os.path.exists(first_line):
+            filename = os.path.basename(first_line)
+            ext = os.path.splitext(filename)[1].lower()
+            extra = f" (+{len(lines) - 1})" if len(lines) > 1 else ""
+            size_str = self.format_size(first_line)
+            subtitle = f"{ts_str} • {size_str}" if size_str else ts_str
+            if os.path.isdir(first_line):
+                return "folder", f"{filename}{extra}", subtitle, None, first_line
+            elif ext in IMAGE_EXTS:
+                return "image", f"{filename}{extra}", subtitle, first_line, first_line
+            elif ext in VIDEO_EXTS:
+                v_thumb = self.get_video_thumb(first_line)
+                return "video", f"{filename}{extra}", subtitle, v_thumb, first_line
+            else:
+                return "file", f"{filename}{extra}", subtitle, None, first_line
+
+        clean = " ".join(raw_text.split())
+        kind = "link" if clean.startswith(("http://", "https://")) else "text"
+        return kind, clean, f"{ts_str} • {len(raw_text)} Zeichen", None, None
+
+    def create_icon_or_thumb(self, kind, thumb_path, size=36):
+        box = Gtk.Box()
+        box.set_size_request(size, size)
+        box.add_css_class("thumb-box")
+        box.set_overflow(Gtk.Overflow.HIDDEN)
+        box.set_valign(Gtk.Align.CENTER)
+        if thumb_path and os.path.exists(thumb_path):
+            try:
+                pic = Gtk.Picture.new_for_filename(thumb_path)
+                pic.set_content_fit(Gtk.ContentFit.COVER)
+                pic.set_size_request(size, size)
+                box.append(pic)
+                return box
+            except (OSError, GLib.Error):
+                return box
+
+        icon_map = {
+            "image": "image-x-generic-symbolic",
+            "video": "video-x-generic-symbolic",
+            "folder": "folder-symbolic",
+            "file": "text-x-generic-symbolic",
+            "link": "web-browser-symbolic",
+            "text": "format-text-rich-symbolic",
+        }
+        img = Gtk.Image.new_from_icon_name(icon_map.get(kind, "text-x-generic-symbolic"))
+        img.set_hexpand(True)
+        img.set_vexpand(True)
+        box.append(img)
+        return box
+
+    def on_row_selected(self, _, row):
+        while (child := self.preview_box.get_first_child()):
+            self.preview_box.remove(child)
+
+        if not row:
+            self.show_empty_preview()
+            return
+
+        item = row.item_data
+        kind, title, subtitle, thumb_path, filepath = self.analyze_item(item)
+
+        if thumb_path and os.path.exists(thumb_path):
+            pic_box = Gtk.Box(vexpand=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            pic_box.set_overflow(Gtk.Overflow.HIDDEN)
+            pic = Gtk.Picture.new_for_filename(thumb_path)
+            pic.set_can_shrink(True)
+            pic_box.append(pic)
+            self.preview_box.append(pic_box)
+        elif kind == "link":
+            from urllib.parse import urlparse
+            domain = urlparse(item["text"].strip()).netloc or "Web-Link"
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, vexpand=True, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+            icon = Gtk.Image.new_from_icon_name("web-browser-symbolic")
+            icon.set_pixel_size(56)
+            icon.add_css_class("icon-badge-link")
+            dom_lbl = Gtk.Label(label=domain)
+            dom_lbl.add_css_class("title-3")
+            open_btn = Gtk.Button(label="Im Browser öffnen")
+            open_btn.add_css_class("pill")
+            open_btn.connect("clicked", lambda *_: Gio.AppInfo.launch_default_for_uri(item["text"].strip(), None))
+            card.append(icon)
+            card.append(dom_lbl)
+            card.append(open_btn)
+            self.preview_box.append(card)
+        else:
+            scroll = Gtk.ScrolledWindow(vexpand=True)
+            preview_str = item["text"]
+            if len(preview_str) > 350:
+                preview_str = preview_str[:350].rstrip() + " …"
+            lbl = Gtk.Label(label=preview_str, xalign=0, yalign=0, wrap=True)
+            lbl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            lbl.set_selectable(True)
+            scroll.set_child(lbl)
+            self.preview_box.append(scroll)
+
+        meta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        meta.add_css_class("meta-card")
+
+        top_meta = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        type_names = {"image": "BILD", "video": "VIDEO", "link": "LINK", "folder": "ORDNER", "file": "DATEI", "text": "TEXT"}
+        pill = Gtk.Label(label=type_names.get(kind, "TEXT"))
+        pill.add_css_class("type-pill")
+        top_meta.append(pill)
+
+        t_lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
+        t_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        top_meta.append(t_lbl)
+        meta.append(top_meta)
+
+        s_lbl = Gtk.Label(label=subtitle, xalign=0)
+        s_lbl.add_css_class("dim-label")
+        s_lbl.add_css_class("caption")
+        meta.append(s_lbl)
+
+        if filepath:
+            p_lbl = Gtk.Label(label=filepath, xalign=0)
+            p_lbl.set_ellipsize(Pango.EllipsizeMode.START)
+            p_lbl.add_css_class("dim-label")
+            p_lbl.add_css_class("caption")
+            meta.append(p_lbl)
+
+        self.preview_box.append(meta)
+
+    def refresh_list(self, *_):
+        query = self.search.get_text().lower()
+        while (child := self.listbox.get_first_child()):
+            self.listbox.remove(child)
+
+        sorted_items = sorted(self.history, key=lambda x: not x.get("pinned", False))
+        visible_idx = 0
+        for item in sorted_items:
+            kind, title, subtitle, thumb_path, _ = self.analyze_item(item)
+            if self.active_filter == "pinned" and not item.get("pinned") or self.active_filter not in ("all", "pinned") and kind != self.active_filter:
+                continue
+            if query and query not in item["text"].lower() and query not in title.lower():
+                continue
+
+            row = Gtk.ListBoxRow()
+            row.add_css_class("clip-row")
+            row.item_data = item
+            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            row_box.append(self.create_icon_or_thumb(kind, thumb_path, size=36))
+
+            text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+            title_lbl = Gtk.Label(label=title, xalign=0)
+            title_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            sub_lbl = Gtk.Label(label=subtitle, xalign=0)
+            sub_lbl.add_css_class("dim-label")
+            sub_lbl.add_css_class("caption")
+            text_box.append(title_lbl)
+            text_box.append(sub_lbl)
+            row_box.append(text_box)
+
+            pin_btn = Gtk.Button(
+                icon_name="view-pin-symbolic",
+                has_frame=False,
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Anpinnen / Lösen",
+            )
+            if not item.get("pinned"):
+                pin_btn.set_opacity(0.25)
+            pin_btn.connect("clicked", self.toggle_pin, item)
+            row_box.append(pin_btn)
+
+            del_btn = Gtk.Button(
+                icon_name="user-trash-symbolic",
+                has_frame=False,
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Eintrag löschen",
+            )
+            del_btn.set_opacity(0.35)
+            del_btn.connect("clicked", self.delete_item, item)
+            row_box.append(del_btn)
+
+            row.set_child(row_box)
+            self.listbox.append(row)
+            visible_idx += 1
+
+        self.count_label.set_text(f"{len(self.history)} Einträge")
+        if first := self.listbox.get_row_at_index(0):
+            self.listbox.select_row(first)
+
+    def delete_item(self, _, item):
+        if item in self.history:
+            self.history.remove(item)
+            if item.get("type") == "image_data" and os.path.exists(item["text"]):
+                try:
+                    os.remove(item["text"])
+                except OSError:
+                    pass
+            self.save_history()
+            self.refresh_list()
+
+    def toggle_pin(self, _, item):
+        item["pinned"] = not item.get("pinned", False)
+        self.save_history()
+        self.refresh_list()
+
+    def clear_unpinned(self, *_):
+        self.history = [i for i in self.history if i.get("pinned")]
+        self.save_history()
+        self.refresh_list()
+
+    def activate_selected_row(self, *_):
+        if row := self.listbox.get_selected_row():
+            self.on_row_activated(self.listbox, row)
+
+    def on_row_activated(self, _, row):
+        item = row.item_data
+        if item.get("type") == "image_data" and os.path.exists(item["text"]):
+            texture = Gdk.Texture.new_from_filename(item["text"])
+            self.last_image_bytes = texture.save_to_png_bytes().get_data()
+            self.clipboard.set(texture)
+        else:
+            text = item["text"]
+            self.last_text = text
+            self.clipboard.set(text)
+        self.count_label.set_text("✓ In Zwischenablage kopiert")
+
+    def on_close_request(self, *_):
+        self.win.set_visible(False)
+        return True
+
+    def on_key_pressed(self, _, keyval, keycode, state):
+        if keyval == Gdk.KEY_Escape:
+            self.win.set_visible(False)
+            return True
+        if (state & Gdk.ModifierType.ALT_MASK) and (Gdk.KEY_1 <= keyval <= Gdk.KEY_9):
+                idx = keyval - Gdk.KEY_1
+                if target_row := self.listbox.get_row_at_index(idx):
+                    self.on_row_activated(self.listbox, target_row)
+                return True
+        if keyval in (Gdk.KEY_Down, Gdk.KEY_Up):
+            current = self.listbox.get_selected_row()
+            idx = current.get_index() if current else -1
+            next_idx = idx + 1 if keyval == Gdk.KEY_Down else max(0, idx - 1)
+            if next_row := self.listbox.get_row_at_index(next_idx):
+                self.listbox.select_row(next_row)
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.activate_selected_row()
+            return True
+        return False
+
+
+if __name__ == "__main__":
+    app = ClipboardApp()
+    app.run()
