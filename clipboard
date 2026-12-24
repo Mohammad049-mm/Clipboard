@@ -163,6 +163,7 @@ class ClipboardApp(Adw.Application):
             self.refresh_list()
             return
 
+        Gtk.Window.set_default_icon_name("io.github.mohammad049.Clipboard")
         self.win = Adw.ApplicationWindow(application=self, title="Clipboard")
         self.win.set_icon_name("io.github.mohammad049.Clipboard")
         self.win.set_default_size(740, 500)
@@ -287,14 +288,17 @@ class ClipboardApp(Adw.Application):
                 text=True,
             )
             if proc.stdout:
-                GLib.io_add_watch(proc.stdout, GLib.IO_IN, self.on_wayland_event)
+                GLib.io_add_watch(proc.stdout, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_wayland_event)
         except OSError:
             return
 
-    def on_wayland_event(self, source, _condition):
+    def on_wayland_event(self, source, condition):
+        if condition & (GLib.IO_HUP | GLib.IO_ERR):
+            return False
         line = source.readline()
-        if line:
-            self.read_current_clipboard()
+        if not line:
+            return False
+        self.read_current_clipboard()
         return True
 
     def read_current_clipboard(self):
