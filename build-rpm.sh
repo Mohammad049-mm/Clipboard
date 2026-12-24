@@ -14,6 +14,7 @@ cat << 'HOTKEY_END' > "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard-hotkey"
 import glob
 import os
 import select
+import signal
 import subprocess
 import time
 import evdev
@@ -44,6 +45,7 @@ def launch_clipboard(background=False):
     subprocess.Popen(cmd, env=env, start_new_session=True)
 
 def main():
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     launch_clipboard(background=True)
     super_pressed = set()
     last_trigger = 0.0
