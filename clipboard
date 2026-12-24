@@ -255,7 +255,11 @@ class ClipboardApp(Adw.Application):
 
         self.win.set_content(root)
         self.refresh_list()
-        if "--background" not in sys.argv:
+        if getattr(self, "_first_background", None) is None:
+            self._first_background = ("--background" in sys.argv)
+            if not self._first_background:
+                self.win.present()
+        else:
             self.win.present()
         self.search.grab_focus()
 
