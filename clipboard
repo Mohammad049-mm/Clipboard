@@ -127,6 +127,7 @@ class ClipboardApp(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        self.hold()
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS.encode())
@@ -157,8 +158,8 @@ class ClipboardApp(Adw.Application):
 
     def do_activate(self):
         if self.win is not None:
-            if "--background" not in sys.argv:
-                self.win.present()
+            self.win.set_visible(True)
+            self.win.present()
             self.search.grab_focus()
             self.refresh_list()
             return
@@ -256,11 +257,8 @@ class ClipboardApp(Adw.Application):
 
         self.win.set_content(root)
         self.refresh_list()
-        if getattr(self, "_first_background", None) is None:
-            self._first_background = ("--background" in sys.argv)
-            if not self._first_background:
-                self.win.present()
-        else:
+        if "--background" not in sys.argv:
+            self.win.set_visible(True)
             self.win.present()
         self.search.grab_focus()
 
