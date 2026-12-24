@@ -86,7 +86,7 @@ HOTKEY_END
 chmod 0755 "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard-hotkey"
 
 # Systemd User-Service für den Hotkey-Dienst
-cat << 'SERVICE_END' > "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard-hotkey.service"
+cat << 'SERVICE_END' > "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard.service"
 [Unit]
 Description=Clipboard Global Hotkey & Background Service (Super + .)
 After=graphical-session.target
@@ -138,7 +138,7 @@ install -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 install -m 0755 clipboard-hotkey %{buildroot}%{_bindir}/clipboard-hotkey
 install -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
 install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
-install -m 0644 clipboard-hotkey.service %{buildroot}%{_userunitdir}/clipboard-hotkey.service
+install -m 0644 clipboard.service %{buildroot}%{_userunitdir}/clipboard.service
 
 %post
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
@@ -152,7 +152,7 @@ if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
         sudo -u "$TARGET_USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
             systemctl --user daemon-reload 2>/dev/null || true
         sudo -u "$TARGET_USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
-            systemctl --user enable --now clipboard-hotkey.service 2>/dev/null || true
+            systemctl --user enable --now clipboard.service 2>/dev/null || true
     fi
 fi
 
@@ -161,7 +161,7 @@ fi
 %attr(0755, root, root) %{_bindir}/clipboard-hotkey
 %{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
 %{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
-%{_userunitdir}/clipboard-hotkey.service
+%{_userunitdir}/clipboard.service
 
 %changelog
 * Thu Dec 24 2026 Mohammad <mohammad@localhost> - 1.0.0-1
