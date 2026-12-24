@@ -42,7 +42,7 @@ mkdir -p %{buildroot}%{_sysconfdir}/xdg/autostart
 
 install -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 install -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
-sed 's|Exec=/usr/bin/clipboard|Exec=/usr/bin/clipboard --background|' io.github.mohammad049.Clipboard.desktop > %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
+python3 -c 'data = open("io.github.mohammad049.Clipboard.desktop").read().replace("Exec=/usr/bin/clipboard", "Exec=/usr/bin/bash -c \"sleep 2 && /usr/bin/clipboard --background\""); open("%{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop", "w").write(data)'
 chmod 0644 %{buildroot}%{_sysconfdir}/xdg/autostart/io.github.mohammad049.Clipboard.desktop
 install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
 
