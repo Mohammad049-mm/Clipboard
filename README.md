@@ -8,7 +8,6 @@ Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vors
 
 Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vorschau für Bilder, Text, Videos und Links.
 
-![Clipboard Vorschau](https://github.com)
 
 ## Bedienung
 - **App-Menü oder Terminal:** Starte **Clipboard** bequem über deine Anwendungsübersicht oder mit dem Befehl `Clipboard`.
