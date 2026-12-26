@@ -72,6 +72,19 @@ row.clip-row {
     border-radius: 8px;
     margin: 2px 8px;
 }
+row.clip-row.dragging-row {
+    opacity: 0.45;
+}
+row.clip-row.drop-line-top {
+    border-top: 2px solid #0A84FF;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+row.clip-row.drop-line-bottom {
+    border-bottom: 2px solid #0A84FF;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
 row.clip-row:selected {
     background-color: #0A84FF;
     color: #ffffff;
@@ -167,12 +180,13 @@ class ClipboardApp(Adw.Application):
         Gtk.Window.set_default_icon_name("io.github.mohammad049.Clipboard")
         self.win = Adw.ApplicationWindow(application=self, title="Clipboard")
         self.win.set_icon_name("io.github.mohammad049.Clipboard")
-        self.win.set_default_size(740, 500)
+        self.win.set_default_size(780, 470)
         self.win.add_css_class("app-window")
         self.win.connect("close-request", self.on_close_request)
         # disabled auto-hide
 
         key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_ctrl.connect("key-pressed", self.on_key_pressed)
         self.win.add_controller(key_ctrl)
 
@@ -200,7 +214,7 @@ class ClipboardApp(Adw.Application):
 
         # Filter-Tabs
         filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        filter_box.add_css_class("filter-bar")
+        filter_box.add_css_class("segmented-bar")
         filters = [
             ("all", "Alle"),
             ("text", "Text"),
@@ -224,7 +238,7 @@ class ClipboardApp(Adw.Application):
 
         # Zweispaltiges macOS-Layout: Links Liste, Rechts große Vorschau
         paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True)
-        paned.set_position(360)
+        paned.set_position(455)
 
         self.listbox = Gtk.ListBox()
         self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -296,8 +310,46 @@ class ClipboardApp(Adw.Application):
         line = source.readline()
         if not line:
             return False
-        self.read_current_clipboard()
+        self.read_wayland_direct()
         return True
+
+    def read_wayland_direct(self):
+        try:
+            types = subprocess.check_output(["wl-paste", "--list-types"], text=True, stderr=subprocess.DEVNULL)
+            if "image/png" in types:
+                png_bytes = subprocess.check_output(["wl-paste", "--type", "image/png"], stderr=subprocess.DEVNULL)
+                if png_bytes and png_bytes != self.last_image_bytes:
+                    self.last_image_bytes = png_bytes
+                    filename = f"clip_{int(time.time() * 1000)}.png"
+                    filepath = os.path.join(IMG_DIR, filename)
+                    with open(filepath, "wb") as f:
+                        f.write(png_bytes)
+                    self.history.insert(0, {
+                        "type": "image_data",
+                        "text": filepath,
+                        "timestamp": time.time(),
+                        "pinned": False,
+                    })
+                    self.save_history()
+                    self.refresh_list()
+                return
+            text = subprocess.check_output(["wl-paste", "--no-newline"], text=True, stderr=subprocess.DEVNULL)
+            if text and text != self.last_text:
+                self.last_text = text
+                existing = next((i for i in self.history if i["text"] == text), None)
+                pinned = existing["pinned"] if existing else False
+                if existing:
+                    self.history.remove(existing)
+                self.history.insert(0, {
+                    "type": "text",
+                    "text": text,
+                    "timestamp": time.time(),
+                    "pinned": pinned,
+                })
+                self.save_history()
+                self.refresh_list()
+        except (OSError, subprocess.SubprocessError):
+            self.read_current_clipboard()
 
     def read_current_clipboard(self):
         formats = self.clipboard.get_formats()
@@ -427,15 +479,15 @@ class ClipboardApp(Adw.Application):
         return kind, clean, f"{ts_str} • {len(raw_text)} Zeichen", None, None
 
     def create_icon_or_thumb(self, kind, thumb_path, size=36):
-        box = Gtk.Box()
+        box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=False, vexpand=False)
         box.set_size_request(size, size)
         box.add_css_class("thumb-box")
         box.set_overflow(Gtk.Overflow.HIDDEN)
-        box.set_valign(Gtk.Align.CENTER)
         if thumb_path and os.path.exists(thumb_path):
             try:
                 pic = Gtk.Picture.new_for_filename(thumb_path)
                 pic.set_content_fit(Gtk.ContentFit.COVER)
+                pic.set_can_shrink(True)
                 pic.set_size_request(size, size)
                 box.append(pic)
                 return box
@@ -446,9 +498,9 @@ class ClipboardApp(Adw.Application):
             "image": "image-x-generic-symbolic",
             "video": "video-x-generic-symbolic",
             "folder": "folder-symbolic",
-            "file": "text-x-generic-symbolic",
+            "file": "folder-documents-symbolic",
             "link": "web-browser-symbolic",
-            "text": "format-text-rich-symbolic",
+            "text": "text-x-generic-symbolic",
         }
         img = Gtk.Image.new_from_icon_name(icon_map.get(kind, "text-x-generic-symbolic"))
         img.set_hexpand(True)
@@ -524,7 +576,7 @@ class ClipboardApp(Adw.Application):
         t_lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
         t_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         top_meta.append(t_lbl)
-        meta.append(top_meta)
+        # # meta.append(top_meta)
 
         s_lbl = Gtk.Label(label=subtitle, xalign=0)
         s_lbl.add_css_class("dim-label")
@@ -570,6 +622,21 @@ class ClipboardApp(Adw.Application):
             text_box.append(sub_lbl)
             row_box.append(text_box)
 
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2, valign=Gtk.Align.CENTER, margin_end=10)
+            copy_btn = Gtk.Button(
+                icon_name="edit-copy-symbolic",
+                has_frame=False,
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Kopieren",
+            )
+            copy_btn.set_opacity(0.45)
+            def on_copy_click(btn, r=row):
+                self.on_row_activated(self.listbox, r)
+                btn.set_icon_name("object-select-symbolic")
+                GLib.timeout_add(1500, lambda: btn.set_icon_name("edit-copy-symbolic") and False)
+            copy_btn.connect("clicked", on_copy_click)
+            btn_box.append(copy_btn)
+
             pin_btn = Gtk.Button(
                 icon_name="view-pin-symbolic",
                 has_frame=False,
@@ -579,7 +646,7 @@ class ClipboardApp(Adw.Application):
             if not item.get("pinned"):
                 pin_btn.set_opacity(0.25)
             pin_btn.connect("clicked", self.toggle_pin, item)
-            row_box.append(pin_btn)
+            btn_box.append(pin_btn)
 
             del_btn = Gtk.Button(
                 icon_name="user-trash-symbolic",
@@ -589,7 +656,64 @@ class ClipboardApp(Adw.Application):
             )
             del_btn.set_opacity(0.35)
             del_btn.connect("clicked", self.delete_item, item)
-            row_box.append(del_btn)
+            btn_box.append(del_btn)
+            row_box.append(btn_box)
+
+            gesture = Gtk.GestureDrag()
+            self._drag_target_idx = None
+
+            def clear_drop_lines():
+                idx = 0
+                while (r := self.listbox.get_row_at_index(idx)):
+                    r.remove_css_class("drop-line-top")
+                    r.remove_css_class("drop-line-bottom")
+                    idx += 1
+
+            def on_drag_begin(g, _x, _y, r=row):
+                r.add_css_class("dragging-row")
+                self._drag_target_idx = None
+
+            def on_drag_update(g, _dx, dy, r=row):
+                clear_drop_lines()
+                if abs(dy) < 8:
+                    self._drag_target_idx = None
+                    return
+                row_h = r.get_height() or 54
+                cur_vis_idx = r.get_index()
+                offset_steps = round(dy / row_h)
+                target_vis_idx = max(0, cur_vis_idx + offset_steps)
+                target_row = self.listbox.get_row_at_index(target_vis_idx)
+                if target_row and target_row is not r:
+                    self._drag_target_idx = target_vis_idx
+                    if dy < 0:
+                        target_row.add_css_class("drop-line-top")
+                    else:
+                        target_row.add_css_class("drop-line-bottom")
+                else:
+                    self._drag_target_idx = None
+
+            def on_drag_end(g, _dx, _dy, r=row, it=item):
+                r.remove_css_class("dragging-row")
+                clear_drop_lines()
+                if self._drag_target_idx is not None:
+                    target_row = self.listbox.get_row_at_index(self._drag_target_idx)
+                    if target_row and hasattr(target_row, "item_data"):
+                        target_it = target_row.item_data
+                        if target_it is not it:
+                            it["pinned"] = target_it.get("pinned", False)
+                            self.history.remove(it)
+                            to_idx = self.history.index(target_it)
+                            if _dy > 0:
+                                to_idx += 1
+                            self.history.insert(to_idx, it)
+                            self.save_history()
+                            self.refresh_list()
+                self._drag_target_idx = None
+
+            gesture.connect("drag-begin", on_drag_begin)
+            gesture.connect("drag-update", on_drag_update)
+            gesture.connect("drag-end", on_drag_end)
+            row.add_controller(gesture)
 
             row.set_child(row_box)
             self.listbox.append(row)
@@ -598,6 +722,24 @@ class ClipboardApp(Adw.Application):
         self.count_label.set_text(f"{len(self.history)} Einträge")
         if first := self.listbox.get_row_at_index(0):
             self.listbox.select_row(first)
+
+    def on_row_dropped(self, _target, value, _x, _y, target_item):
+        try:
+            from_idx = int(value)
+        except (ValueError, TypeError):
+            return False
+        if 0 <= from_idx < len(self.history):
+            moved_item = self.history.pop(from_idx)
+            if moved_item is target_item:
+                self.history.insert(from_idx, moved_item)
+                return False
+            moved_item["pinned"] = target_item.get("pinned", False)
+            to_idx = self.history.index(target_item)
+            self.history.insert(to_idx, moved_item)
+            self.save_history()
+            self.refresh_list()
+            return True
+        return False
 
     def delete_item(self, _, item):
         if item in self.history:
