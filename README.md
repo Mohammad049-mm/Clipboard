@@ -34,7 +34,7 @@ Falls du **Clipboard** per Tastenkombination öffnen möchtest, kannst du in GNO
 - **Filter & Suche:** Schnellfilter (*Alle*, *Text*, *Bilder*, *Videos*, *Links*, *Gepinnt*) und Echtzeit-Suchleiste.
 
 ## Installation (Fedora / RPM – Empfohlen)
-Lade die fertige Datei `clipboard-1.0.0-1.x86_64.rpm` herunter und installiere sie per Doppelklick oder im Terminal:
+Lade die fertige RPM herunter und installiere sie per Doppelklick oder im Terminal:
 
 ```bash
 sudo dnf install ./clipboard-1.0.0-1.x86_64.rpm
