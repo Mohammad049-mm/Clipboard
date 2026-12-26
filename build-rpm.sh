@@ -41,6 +41,7 @@ mkdir -p %{buildroot}%{_datadir}/applications
 mkdir -p %{buildroot}%{_datadir}/icons/hicolor/128x128/apps
 
 install -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
+ln -s clipboard %{buildroot}%{_bindir}/Clipboard
 install -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
 install -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
 
@@ -50,12 +51,13 @@ update-desktop-database /usr/share/applications 2>/dev/null || true
 
 %files
 %attr(0755, root, root) %{_bindir}/clipboard
+%{_bindir}/Clipboard
 %{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
 %{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
 
 %changelog
 * Sat Dec 26 2026 Mohammad <mohammad@localhost> - 1.0.0-1
-- Release without global hotkey service
+- Release without global hotkey service and added Clipboard command symlink
 SPEC_END
 
 rpmbuild --define "_topdir $WORKDIR" -bb "$WORKDIR/SPECS/clipboard.spec"
