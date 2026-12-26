@@ -7,7 +7,7 @@ Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vors
 
 
 ## Bedienung
-- **`Super + .` (Windows-Taste + Punkt):** Öffnet das Clipboard-Fenster jederzeit.
+- **App-Menü:** Starte **Clipboard** bequem über deine Anwendungsübersicht (oder weise in den Systemeinstellungen bei Bedarf selbst ein eigenes Tastenkürzel für `clipboard` zu).
 - **Einzelklick:** Wählt einen Eintrag aus und zeigt rechts die Live-Vorschau an (Bild, Video-Thumbnail, Link-Karte oder Textauszug).
 - **Doppelklick oder `Enter`:** Kopiert den ausgewählten Eintrag wieder in die Zwischenablage (das Fenster bleibt dabei offen).
 - **Pin-Symbol:** Hält wichtige Einträge dauerhaft oben in der Liste fest.
@@ -17,7 +17,7 @@ Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vors
 - **`Esc`:** Schließt das Fenster (die Überwachung läuft unsichtbar im Hintergrund weiter).
 
 ## Highlights
-- **Sofort startklar:** Kein manuelles Einrichten von Icons oder Shortcuts nötig – bestehende GNOME-Tastenkombinationen bleiben unberührt.
+- **Sofort startklar:** Kein Eingriff in bestehende GNOME-Tastenkombinationen oder Hintergrunddienste.
 - **Live-Vorschau:** Automatische Thumbnails für Bilder & Videos (`ffmpeg`), Link-Karten mit Browser-Button und Textvorschau.
 - **Filter & Suche:** Schnellfilter (*Alle*, *Text*, *Bilder*, *Videos*, *Links*, *Gepinnt*) und Echtzeit-Suchleiste.
 
@@ -28,12 +28,7 @@ Lade die fertige Datei `clipboard-1.0.0-1.x86_64.rpm` herunter und installiere s
 sudo dnf install ./clipboard-1.0.0-1.x86_64.rpm
 ```
 
-*(Alle Abhängigkeiten wie `python3-gobject`, `python3-evdev`, `gtk4`, `libadwaita` und `wl-clipboard` sowie Icon und der Hintergrunddienst `clipboard.service` für `Super + .` werden automatisch installiert und eingerichtet. Bitte nach der ersten Installation einmal kurz **ab- und wieder anmelden**, damit der globale Hotkey `Super + .` aktiv wird.)*
-
-### Status des Hintergrunddienstes prüfen
-```bash
-systemctl --user status clipboard.service --no-pager
-```
+*(Alle benötigten Abhängigkeiten wie `python3-gobject`, `gtk4`, `libadwaita` und `wl-clipboard` sowie das App-Icon werden automatisch installiert.)*
 
 ## Installation (Andere Linux-Distributionen)
 ```bash
