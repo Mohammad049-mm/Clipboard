@@ -10,7 +10,7 @@ Ein moderner Zwischenablage-Verlauf für Linux (GTK4 / Libadwaita) mit Live-Vors
 
 
 ## Bedienung
-- **App-Menü oder Terminal:** Starte **Clipboard** bequem über deine Anwendungsübersicht oder mit dem Befehl `Clipboard`.
+- **App-Menü oder Terminal:** Starte **Clipboard** bequem über deine Anwendungsübersicht oder mit dem Befehl `clipboard`.
 - **Einzelklick:** Wählt einen Eintrag aus und zeigt rechts die Live-Vorschau an (Bild, Video-Thumbnail, Link-Karte oder Textauszug).
 - **Doppelklick oder `Enter`:** Kopiert den ausgewählten Eintrag wieder in die Zwischenablage (das Fenster bleibt dabei offen).
 - **Pin-Symbol:** Hält wichtige Einträge dauerhaft oben in der Liste fest.
@@ -25,7 +25,7 @@ Falls du **Clipboard** per Tastenkombination öffnen möchtest, kannst du in GNO
 2. Scrolle ganz nach unten zu **Eigene Tastenkombinationen** und klicke auf **+**.
 3. Trage folgende Werte ein:
    - **Name:** `Clipboard`
-   - **Befehl:** `Clipboard`
+   - **Befehl:** `clipboard`
    - **Tastenkombination:** Deine gewünschte Taste (z. B. `Super + V` oder `Super + .`)
 
 ## Highlights
