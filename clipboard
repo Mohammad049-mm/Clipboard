@@ -1,11 +1,13 @@
 #!/usr/bin/python3
-import sys
+import glob
 import json
 import os
 import signal
 import subprocess
+import sys
+import threading
 import time
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 import gi
 
@@ -26,7 +28,6 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".heic"}
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv"}
 
 CSS = """
-
 scrolledwindow, viewport, listview, listbox, .preview-pane {
     background-color: transparent;
     background-image: none;
@@ -35,126 +36,14 @@ scrolledwindow, viewport, listview, listbox, .preview-pane {
 window.app-window {
     font-family: "Inter", "SF Pro Text", "Cantarell", "Noto Sans", sans-serif;
     -gtk-icon-style: symbolic;
-
-
     background-color: rgba(28, 28, 30, 0.94);
     border-radius: 14px;
     border: 1px solid rgba(255, 255, 255, 0.14);
 }
+
 .top-bar {
     padding: 12px 14px 8px 14px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-entry.app-search {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    font-size: 1.15em;
-    padding: 4px 6px;
-}
-.filter-bar {
-    padding: 8px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-.segmented-bar {
-    background-color: rgba(255, 255, 255, 0.05);
-    border-radius: 9px;
-    padding: 3px;
-    margin: 8px 14px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-togglebutton.filter-pill {
-    background: none;
-    background-image: none;
-    box-shadow: none;
-    border: none;
-    border-radius: 6px;
-    padding: 4px 12px;
-    font-size: 0.85em;
-    color: rgba(255, 255, 255, 0.6);
-}
-togglebutton.filter-pill:checked {
-    background-color: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
-}
-row.clip-row {
-    padding: 8px 10px;
-    border-radius: 8px;
-    margin: 2px 8px;
-}
-row.clip-row.dragging-row {
-    opacity: 0.45;
-}
-row.clip-row.drop-line-top {
-    border-top: 2px solid #0A84FF;
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
-}
-row.clip-row.drop-line-bottom {
-    border-bottom: 2px solid #0A84FF;
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-}
-row.clip-row:focus,
-row.clip-row:focus-visible {
-    outline: none;
-    box-shadow: none;
-}
-row.clip-row.pinned-row {
-    background-color: rgba(10, 132, 255, 0.10);
-}
-row.clip-row.pinned-row:selected {
-    background-color: #0A84FF;
-}
-.pin-active {
-    color: #64D2FF;
-}
-row.clip-row:selected .pin-active {
-    color: #ffffff;
-}
-row.clip-row:selected {
-    background-color: #0A84FF;
-    color: #ffffff;
-}
-.thumb-box {
-    border-radius: 6px;
-    background-color: rgba(255, 255, 255, 0.08);
-}
-.shortcut-badge {
-    font-family: monospace;
-    font-size: 0.78em;
-    padding: 2px 6px;
-    border-radius: 5px;
-    background-color: rgba(255, 255, 255, 0.1);
-}
-.preview-pane {
-    background-color: rgba(20, 20, 22, 0.65);
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 16px;
-}
-.preview-text {
-    font-size: 0.95em;
-    line-height: 1.45;
-}
-.meta-card {
-    background-color: rgba(255, 255, 255, 0.05);
-    border-radius: 10px;
-    padding: 10px 12px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.preview-text {
-    font-family: "JetBrains Mono", "Fira Code", "Cantarell", sans-serif;
-    font-size: 0.95em;
-    color: rgba(255, 255, 255, 0.92);
-    padding: 8px;
-}
-row.clip-row label {
-    font-size: 0.95em;
-}
-row.clip-row label.caption {
-    font-size: 0.78em;
-    opacity: 0.65;
 }
 
 entry.app-search, entry.app-search:focus, entry.app-search:focus-within {
@@ -166,37 +55,134 @@ entry.app-search, entry.app-search:focus, entry.app-search:focus-within {
     font-weight: 400;
     padding: 4px 6px;
 }
+
+.segmented-bar {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-radius: 9px;
+    padding: 3px;
+    margin: 8px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+togglebutton.filter-pill {
+    background: none;
+    background-image: none;
+    box-shadow: none;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 0.85em;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+togglebutton.filter-pill:checked {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+row.clip-row {
+    padding: 9px 12px;
+    border-radius: 9px;
+    margin: 3px 10px;
+}
+
+row.clip-row.dragging-row {
+    opacity: 0.45;
+}
+
+row.clip-row.drop-line-top {
+    border-top: 2px solid #0A84FF;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+row.clip-row.drop-line-bottom {
+    border-bottom: 2px solid #0A84FF;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+row.clip-row:focus,
+row.clip-row:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+row.clip-row.pinned-row {
+    background-color: rgba(10, 132, 255, 0.10);
+}
+
+row.clip-row.pinned-row:selected {
+    background-color: #0A84FF;
+}
+
+row.clip-row:selected {
+    background-color: #0A84FF;
+    color: #ffffff;
+}
+
+row.clip-row label {
+    font-size: 0.95em;
+}
+
+row.clip-row box > label:first-child {
+    font-weight: 500;
+    font-size: 0.95em;
+}
+
+row.clip-row label.caption {
+    font-size: 0.78em;
+    opacity: 0.65;
+}
+
+.pin-active {
+    color: #64D2FF;
+}
+
+row.clip-row:selected .pin-active {
+    color: #ffffff;
+}
+
+.thumb-box {
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.preview-pane {
+    background-color: rgba(20, 20, 22, 0.65);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 16px;
+}
+
 .preview-card {
     background-color: rgba(255, 255, 255, 0.04);
     border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     padding: 14px;
 }
+
 .preview-text {
     font-family: "Inter", "SF Pro Text", "Cantarell", sans-serif;
     font-size: 0.96em;
     line-height: 1.45;
     color: rgba(255, 255, 255, 0.92);
+    padding: 8px;
 }
-row.clip-row {
-    padding: 9px 12px;
-    border-radius: 9px;
-    margin: 3px 10px;
+
+.meta-card {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
 }
-row.clip-row box > label:first-child {
-    font-weight: 500;
-    font-size: 0.95em;
-}
+
 .footer-bar {
-
-
     padding: 6px 14px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background-color: rgba(22, 22, 24, 0.85);
     font-size: 0.82em;
 }
 """
-
 
 GLib.set_prgname("io.github.mohammad049.Clipboard")
 
@@ -212,6 +198,8 @@ class ClipboardApp(Adw.Application):
         self.last_text = ""
         self.last_image_bytes = None
         self.active_filter = "all"
+        self.pending_thumbs = set()
+        self.wayland_proc = None
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -225,6 +213,19 @@ class ClipboardApp(Adw.Application):
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
 
+    def do_shutdown(self):
+        if self.wayland_proc is not None:
+            try:
+                self.wayland_proc.terminate()
+                self.wayland_proc.wait(timeout=1)
+            except (OSError, subprocess.SubprocessError):
+                try:
+                    self.wayland_proc.kill()
+                except OSError:
+                    pass
+            self.wayland_proc = None
+        Adw.Application.do_shutdown(self)
+
     def load_history(self):
         if os.path.exists(HISTORY_FILE):
             try:
@@ -237,12 +238,37 @@ class ClipboardApp(Adw.Application):
     def save_history(self):
         try:
             pinned = [i for i in self.history if i.get("pinned")]
-            unpinned = [i for i in self.history if not i.get("pinned")][:100]
-            self.history = pinned + unpinned
+            unpinned_all = [i for i in self.history if not i.get("pinned")]
+            kept_unpinned = unpinned_all[:100]
+            dropped_unpinned = unpinned_all[100:]
+
+            for item in dropped_unpinned:
+                self._cleanup_item_files(item)
+
+            self.history = pinned + kept_unpinned
             with open(HISTORY_FILE, "w", encoding="utf-8") as f:
                 json.dump(self.history, f, ensure_ascii=False, indent=2)
-        except (OSError, GLib.Error, subprocess.SubprocessError):
+        except OSError:
             return
+
+    def _cleanup_item_files(self, item):
+        if item.get("type") == "image_data" and os.path.exists(item["text"]):
+            try:
+                os.remove(item["text"])
+            except OSError:
+                pass
+        else:
+            raw = item.get("text", "").strip()
+            first_line = raw.splitlines()[0].strip('"') if raw else ""
+            if first_line.startswith("file://"):
+                first_line = unquote(first_line[7:])
+            if os.path.splitext(first_line)[1].lower() in VIDEO_EXTS:
+                prefix = os.path.join(THUMB_DIR, f"{abs(hash(first_line))}_*.jpg")
+                for thumb_path in glob.glob(prefix):
+                    try:
+                        os.remove(thumb_path)
+                    except OSError:
+                        pass
 
     def do_activate(self):
         if self.win is not None:
@@ -258,7 +284,6 @@ class ClipboardApp(Adw.Application):
         self.win.set_default_size(780, 470)
         self.win.add_css_class("app-window")
         self.win.connect("close-request", self.on_close_request)
-        # disabled auto-hide
 
         key_ctrl = Gtk.EventControllerKey()
         key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -267,7 +292,7 @@ class ClipboardApp(Adw.Application):
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
-        # Spotlight-ähnliche Suchleiste oben (ohne dicke HeaderBar)
+        # Suchleiste oben
         win_handle = Gtk.WindowHandle()
         top_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_box.add_css_class("top-bar")
@@ -321,7 +346,7 @@ class ClipboardApp(Adw.Application):
         filter_handle.set_child(filter_box)
         root.append(filter_handle)
 
-        # Zweispaltiges macOS-Layout: Links Liste, Rechts große Vorschau
+        # Zweispaltiges Layout
         paned = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True)
 
         self.listbox = Gtk.ListBox()
@@ -344,7 +369,7 @@ class ClipboardApp(Adw.Application):
 
         root.append(paned)
 
-        # Dezente macOS Statusleiste unten
+        # Statusleiste unten
         footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         footer.add_css_class("footer-bar")
         self.count_label = Gtk.Label(label="0 Einträge", xalign=0, hexpand=True)
@@ -364,12 +389,10 @@ class ClipboardApp(Adw.Application):
         self.search.grab_focus()
 
         self.clipboard = Gdk.Display.get_default().get_clipboard()
-        GLib.timeout_add(350, self.read_current_clipboard)
-        self.start_wayland_watcher()
-
-    def on_active_changed(self, win, _):
-        if not win.is_active():
-            self.count_label.set_text("✓ In Zwischenablage kopiert")
+        if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+            self.start_wayland_watcher()
+        else:
+            GLib.timeout_add(350, self.read_current_clipboard)
 
     def on_filter_toggled(self, btn, key):
         if btn.get_active():
@@ -377,8 +400,6 @@ class ClipboardApp(Adw.Application):
             self.refresh_list()
 
     def start_wayland_watcher(self):
-        if os.environ.get("XDG_SESSION_TYPE") != "wayland":
-            return
         try:
             self.wayland_proc = subprocess.Popen(
                 ["stdbuf", "-oL", "wl-paste", "--watch", "echo", "changed"],
@@ -394,7 +415,7 @@ class ClipboardApp(Adw.Application):
                     self.on_wayland_event,
                 )
         except OSError:
-            return
+            GLib.timeout_add(350, self.read_current_clipboard)
 
     def on_wayland_event(self, source, condition):
         if condition & (GLib.IO_HUP | GLib.IO_ERR):
@@ -415,6 +436,52 @@ class ClipboardApp(Adw.Application):
         self.read_wayland_direct()
         return False
 
+    def _add_image_to_history(self, png_bytes):
+        if not png_bytes or png_bytes == self.last_image_bytes:
+            return
+        self.last_image_bytes = png_bytes
+        self.last_text = ""
+
+        filename = f"clip_{int(time.time() * 1000)}.png"
+        filepath = os.path.join(IMG_DIR, filename)
+        with open(filepath, "wb") as f:
+            f.write(png_bytes)
+
+        self.history.insert(
+            0,
+            {
+                "type": "image_data",
+                "text": filepath,
+                "timestamp": time.time(),
+                "pinned": False,
+            },
+        )
+        self.save_history()
+        self.refresh_list()
+
+    def _add_text_to_history(self, text):
+        if not text or text == self.last_text:
+            return
+        self.last_text = text
+        self.last_image_bytes = None
+
+        existing = next((i for i in self.history if i["text"] == text), None)
+        pinned = existing["pinned"] if existing else False
+        if existing:
+            self.history.remove(existing)
+
+        self.history.insert(
+            0,
+            {
+                "type": "text",
+                "text": text,
+                "timestamp": time.time(),
+                "pinned": pinned,
+            },
+        )
+        self.save_history()
+        self.refresh_list()
+
     def read_wayland_direct(self):
         try:
             types = subprocess.check_output(
@@ -429,26 +496,13 @@ class ClipboardApp(Adw.Application):
             )
             if "image/png" in mime_lines and not has_text:
                 png_bytes = subprocess.check_output(
-                    ["wl-paste", "--type", "image/png"], stderr=subprocess.DEVNULL
+                    ["wl-paste", "--type", "image/png"],
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
                 )
-                if png_bytes and png_bytes != self.last_image_bytes:
-                    self.last_image_bytes = png_bytes
-                    filename = f"clip_{int(time.time() * 1000)}.png"
-                    filepath = os.path.join(IMG_DIR, filename)
-                    with open(filepath, "wb") as f:
-                        f.write(png_bytes)
-                    self.history.insert(
-                        0,
-                        {
-                            "type": "image_data",
-                            "text": filepath,
-                            "timestamp": time.time(),
-                            "pinned": False,
-                        },
-                    )
-                    self.save_history()
-                    self.refresh_list()
+                self._add_image_to_history(png_bytes)
                 return
+
             try:
                 text = subprocess.check_output(
                     ["wl-paste", "--type", "text/plain;charset=utf-8", "--no-newline"],
@@ -456,30 +510,14 @@ class ClipboardApp(Adw.Application):
                     stderr=subprocess.DEVNULL,
                     timeout=1,
                 )
-            except Exception:
+            except subprocess.SubprocessError:
                 text = subprocess.check_output(
                     ["wl-paste", "--no-newline"],
                     text=True,
                     stderr=subprocess.DEVNULL,
                     timeout=1,
                 )
-            if text and text != self.last_text:
-                self.last_text = text
-                existing = next((i for i in self.history if i["text"] == text), None)
-                pinned = existing["pinned"] if existing else False
-                if existing:
-                    self.history.remove(existing)
-                self.history.insert(
-                    0,
-                    {
-                        "type": "text",
-                        "text": text,
-                        "timestamp": time.time(),
-                        "pinned": pinned,
-                    },
-                )
-                self.save_history()
-                self.refresh_list()
+            self._add_text_to_history(text)
         except (OSError, subprocess.SubprocessError):
             self.read_current_clipboard()
 
@@ -497,50 +535,15 @@ class ClipboardApp(Adw.Application):
             if not texture:
                 return
             png_bytes = texture.save_to_png_bytes().get_data()
-            if png_bytes == self.last_image_bytes:
-                return
-            self.last_image_bytes = png_bytes
-
-            filename = f"clip_{int(time.time() * 1000)}.png"
-            filepath = os.path.join(IMG_DIR, filename)
-            with open(filepath, "wb") as f:
-                f.write(png_bytes)
-
-            self.history.insert(
-                0,
-                {
-                    "type": "image_data",
-                    "text": filepath,
-                    "timestamp": time.time(),
-                    "pinned": False,
-                },
-            )
-            self.save_history()
-            self.refresh_list()
-        except (OSError, GLib.Error, subprocess.SubprocessError):
+            self._add_image_to_history(png_bytes)
+        except (OSError, GLib.Error):
             return
 
     def on_text_read(self, clipboard, result):
         try:
             text = clipboard.read_text_finish(result)
-            if text and text != self.last_text:
-                self.last_text = text
-                existing = next((i for i in self.history if i["text"] == text), None)
-                pinned = existing["pinned"] if existing else False
-                if existing:
-                    self.history.remove(existing)
-                self.history.insert(
-                    0,
-                    {
-                        "type": "text",
-                        "text": text,
-                        "timestamp": time.time(),
-                        "pinned": pinned,
-                    },
-                )
-                self.save_history()
-                self.refresh_list()
-        except (OSError, GLib.Error, subprocess.SubprocessError):
+            self._add_text_to_history(text)
+        except (OSError, GLib.Error):
             return
 
     def format_time_ago(self, ts):
@@ -565,34 +568,55 @@ class ClipboardApp(Adw.Application):
         return ""
 
     def get_video_thumb(self, video_path):
-        thumb_name = f"{abs(hash(video_path))}.jpg"
+        try:
+            mtime = int(os.path.getmtime(video_path))
+        except OSError:
+            return None
+
+        path_hash = abs(hash(video_path))
+        thumb_name = f"{path_hash}_{mtime}.jpg"
         thumb_path = os.path.join(THUMB_DIR, thumb_name)
         if os.path.exists(thumb_path):
             return thumb_path
-        try:
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-i",
-                    video_path,
-                    "-ss",
-                    "00:00:01",
-                    "-vframes",
-                    "1",
-                    "-vf",
-                    "scale=320:-1",
-                    thumb_path,
-                ],
-                check=False,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=2,
-            )
-            if os.path.exists(thumb_path):
-                return thumb_path
-        except (OSError, GLib.Error, subprocess.SubprocessError):
-            return None
+
+        if thumb_name not in self.pending_thumbs:
+            self.pending_thumbs.add(thumb_name)
+
+            def _generate():
+                try:
+                    for old in glob.glob(os.path.join(THUMB_DIR, f"{path_hash}_*.jpg")):
+                        if old != thumb_path:
+                            try:
+                                os.remove(old)
+                            except OSError:
+                                pass
+                    subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-y",
+                            "-i",
+                            video_path,
+                            "-ss",
+                            "00:00:01",
+                            "-vframes",
+                            "1",
+                            "-vf",
+                            "scale=320:-1",
+                            thumb_path,
+                        ],
+                        check=False,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                finally:
+                    self.pending_thumbs.discard(thumb_name)
+                    if os.path.exists(thumb_path):
+                        GLib.idle_add(self.refresh_list)
+
+            threading.Thread(target=_generate, daemon=True).start()
         return None
 
     def analyze_item(self, item):
@@ -623,13 +647,12 @@ class ClipboardApp(Adw.Application):
             subtitle = f"{ts_str} • {size_str}" if size_str else ts_str
             if os.path.isdir(first_line):
                 return "folder", f"📁 {filename}{extra}", subtitle, None, first_line
-            elif ext in IMAGE_EXTS:
+            if ext in IMAGE_EXTS:
                 return "image", f"🖼️ {filename}{extra}", subtitle, first_line, first_line
-            elif ext in VIDEO_EXTS:
+            if ext in VIDEO_EXTS:
                 v_thumb = self.get_video_thumb(first_line)
                 return "video", f"🎬 {filename}{extra}", subtitle, v_thumb, first_line
-            else:
-                return "file", f"📄 {filename}{extra}", subtitle, None, first_line
+            return "file", f"📄 {filename}{extra}", subtitle, None, first_line
 
         clean = " ".join(raw_text.split())
         kind = "link" if clean.startswith(("http://", "https://")) else "text"
@@ -654,7 +677,7 @@ class ClipboardApp(Adw.Application):
                 box.append(pic)
                 return box
             except (OSError, GLib.Error):
-                return box
+                pass
 
         icon_map = {
             "image": "image-x-generic-symbolic",
@@ -710,8 +733,6 @@ class ClipboardApp(Adw.Application):
             pic_box.append(pic)
             self.preview_box.append(pic_box)
         elif kind == "link":
-            from urllib.parse import urlparse
-
             domain = urlparse(item["text"].strip()).netloc or "Web-Link"
             card = Gtk.Box(
                 orientation=Gtk.Orientation.VERTICAL,
@@ -722,7 +743,6 @@ class ClipboardApp(Adw.Application):
             )
             icon = Gtk.Image.new_from_icon_name("web-browser-symbolic")
             icon.set_pixel_size(56)
-            icon.add_css_class("icon-badge-link")
             dom_lbl = Gtk.Label(label=domain)
             dom_lbl.add_css_class("title-3")
             open_btn = Gtk.Button(label="Im Browser öffnen")
@@ -790,7 +810,6 @@ class ClipboardApp(Adw.Application):
             "text": "TEXT",
         }
         pill = Gtk.Label(label=type_names.get(kind, "TEXT"))
-        pill.add_css_class("type-pill")
         top_meta.append(pill)
         if kind != "text":
             t_lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
@@ -798,36 +817,10 @@ class ClipboardApp(Adw.Application):
             top_meta.append(t_lbl)
         meta.append(top_meta)
 
-        top_meta = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        type_names = {
-            "image": "BILD",
-            "video": "VIDEO",
-            "link": "LINK",
-            "folder": "ORDNER",
-            "file": "DATEI",
-            "text": "TEXT",
-        }
-        pill = Gtk.Label(label=type_names.get(kind, "TEXT"))
-        pill.add_css_class("type-pill")
-        top_meta.append(pill)
-
-        t_lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
-        t_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        top_meta.append(t_lbl)
-        # # meta.append(top_meta)
-
         s_lbl = Gtk.Label(label=subtitle, xalign=0)
         s_lbl.add_css_class("dim-label")
         s_lbl.add_css_class("caption")
         meta.append(s_lbl)
-
-        if False:
-            p_lbl = Gtk.Label(label=filepath, xalign=0)
-            p_lbl.set_ellipsize(Pango.EllipsizeMode.START)
-            p_lbl.add_css_class("dim-label")
-            p_lbl.add_css_class("caption")
-            meta.append(p_lbl)
-
         self.preview_box.append(meta)
 
     def refresh_list(self, *args, keep_order=False):
@@ -842,7 +835,8 @@ class ClipboardApp(Adw.Application):
             if keep_order
             else sorted(self.history, key=lambda x: not x.get("pinned", False))
         )
-        visible_idx = 0
+        can_drag = self.active_filter == "all" and not query
+
         for item in sorted_items:
             kind, title, subtitle, thumb_path, _ = self.analyze_item(item)
             if (
@@ -864,6 +858,7 @@ class ClipboardApp(Adw.Application):
             if item.get("pinned"):
                 row.add_css_class("pinned-row")
             row.item_data = item
+
             row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             row_box.append(self.create_icon_or_thumb(kind, thumb_path, size=36))
 
@@ -896,12 +891,14 @@ class ClipboardApp(Adw.Application):
             )
             copy_btn.set_opacity(0.45)
 
+            def _reset_copy_icon(b):
+                b.set_icon_name("edit-copy-symbolic")
+                return False
+
             def on_copy_click(btn, r=row):
                 self.on_row_activated(self.listbox, r)
                 btn.set_icon_name("object-select-symbolic")
-                GLib.timeout_add(
-                    1500, lambda: btn.set_icon_name("edit-copy-symbolic") and False
-                )
+                GLib.timeout_add(1500, _reset_copy_icon, btn)
 
             copy_btn.connect("clicked", on_copy_click)
             btn_box.append(copy_btn)
@@ -941,66 +938,66 @@ class ClipboardApp(Adw.Application):
             btn_box.append(del_btn)
             row_box.append(btn_box)
 
-            gesture = Gtk.GestureDrag()
-            gesture.set_propagation_phase(Gtk.PropagationPhase.BUBBLE)
-            self._drag_target_idx = None
-
-            def clear_drop_lines():
-                idx = 0
-                while r := self.listbox.get_row_at_index(idx):
-                    r.remove_css_class("drop-line-top")
-                    r.remove_css_class("drop-line-bottom")
-                    idx += 1
-
-            def on_drag_begin(g, _x, _y, r=row):
-                r.add_css_class("dragging-row")
+            if can_drag:
+                gesture = Gtk.GestureDrag()
+                gesture.set_propagation_phase(Gtk.PropagationPhase.BUBBLE)
                 self._drag_target_idx = None
 
-            def on_drag_update(g, _dx, dy, r=row):
-                clear_drop_lines()
-                if abs(dy) < 8:
+                def clear_drop_lines():
+                    idx = 0
+                    while r := self.listbox.get_row_at_index(idx):
+                        r.remove_css_class("drop-line-top")
+                        r.remove_css_class("drop-line-bottom")
+                        idx += 1
+
+                def on_drag_begin(g, _x, _y, r=row):
+                    r.add_css_class("dragging-row")
                     self._drag_target_idx = None
-                    return
-                row_h = r.get_height() or 54
-                cur_vis_idx = r.get_index()
-                offset_steps = round(dy / row_h)
-                target_vis_idx = max(0, cur_vis_idx + offset_steps)
-                target_row = self.listbox.get_row_at_index(target_vis_idx)
-                if target_row and target_row is not r:
-                    self._drag_target_idx = target_vis_idx
-                    if dy < 0:
-                        target_row.add_css_class("drop-line-top")
+
+                def on_drag_update(g, _dx, dy, r=row):
+                    clear_drop_lines()
+                    if abs(dy) < 8:
+                        self._drag_target_idx = None
+                        return
+                    row_h = r.get_height() or 54
+                    cur_vis_idx = r.get_index()
+                    offset_steps = round(dy / row_h)
+                    target_vis_idx = max(0, cur_vis_idx + offset_steps)
+                    target_row = self.listbox.get_row_at_index(target_vis_idx)
+                    if target_row and target_row is not r:
+                        self._drag_target_idx = target_vis_idx
+                        if dy < 0:
+                            target_row.add_css_class("drop-line-top")
+                        else:
+                            target_row.add_css_class("drop-line-bottom")
                     else:
-                        target_row.add_css_class("drop-line-bottom")
-                else:
+                        self._drag_target_idx = None
+
+                def on_drag_end(g, _dx, dy, r=row, it=item):
+                    r.remove_css_class("dragging-row")
+                    clear_drop_lines()
+                    if self._drag_target_idx is not None:
+                        target_row = self.listbox.get_row_at_index(self._drag_target_idx)
+                        if target_row and hasattr(target_row, "item_data"):
+                            target_it = target_row.item_data
+                            if target_it is not it:
+                                it["pinned"] = target_it.get("pinned", False)
+                                self.history.remove(it)
+                                to_idx = self.history.index(target_it)
+                                if dy > 0:
+                                    to_idx += 1
+                                self.history.insert(to_idx, it)
+                                self.save_history()
+                                self.refresh_list()
                     self._drag_target_idx = None
 
-            def on_drag_end(g, _dx, _dy, r=row, it=item):
-                r.remove_css_class("dragging-row")
-                clear_drop_lines()
-                if self._drag_target_idx is not None:
-                    target_row = self.listbox.get_row_at_index(self._drag_target_idx)
-                    if target_row and hasattr(target_row, "item_data"):
-                        target_it = target_row.item_data
-                        if target_it is not it:
-                            it["pinned"] = target_it.get("pinned", False)
-                            self.history.remove(it)
-                            to_idx = self.history.index(target_it)
-                            if _dy > 0:
-                                to_idx += 1
-                            self.history.insert(to_idx, it)
-                            self.save_history()
-                            self.refresh_list()
-                self._drag_target_idx = None
-
-            gesture.connect("drag-begin", on_drag_begin)
-            gesture.connect("drag-update", on_drag_update)
-            gesture.connect("drag-end", on_drag_end)
-            row.add_controller(gesture)
+                gesture.connect("drag-begin", on_drag_begin)
+                gesture.connect("drag-update", on_drag_update)
+                gesture.connect("drag-end", on_drag_end)
+                row.add_controller(gesture)
 
             row.set_child(row_box)
             self.listbox.append(row)
-            visible_idx += 1
 
         self.count_label.set_text(f"{len(self.history)} Einträge")
         restored = False
@@ -1016,30 +1013,11 @@ class ClipboardApp(Adw.Application):
             if first := self.listbox.get_row_at_index(0):
                 self.listbox.select_row(first)
 
-    def on_row_dropped(self, _target, value, _x, _y, target_item):
-        try:
-            from_idx = int(value)
-        except (ValueError, TypeError):
-            return False
-        if 0 <= from_idx < len(self.history):
-            moved_item = self.history.pop(from_idx)
-            if moved_item is target_item:
-                self.history.insert(from_idx, moved_item)
-                return False
-            moved_item["pinned"] = target_item.get("pinned", False)
-            to_idx = self.history.index(target_item)
-            self.history.insert(to_idx, moved_item)
-            self.save_history()
-            self.refresh_list()
-            return True
-        return False
-
-    def delete_item(self, btn, item):
+    def delete_item(self, _btn, item):
         if item.get("pinned"):
             self.count_label.set_text("📌 Gepinnte Einträge sind geschützt")
             return
         if item in self.history:
-            # Merken, an welcher sichtbaren Position das gelöschte Element stand
             del_vis_idx = None
             idx = 0
             while r := self.listbox.get_row_at_index(idx):
@@ -1049,15 +1027,10 @@ class ClipboardApp(Adw.Application):
                 idx += 1
 
             self.history.remove(item)
-            if item.get("type") == "image_data" and os.path.exists(item["text"]):
-                try:
-                    os.remove(item["text"])
-                except OSError:
-                    pass
+            self._cleanup_item_files(item)
             self.save_history()
             self.refresh_list()
 
-            # Nächste oder vorherige Zeile auswählen
             if del_vis_idx is not None:
                 target = self.listbox.get_row_at_index(
                     del_vis_idx
@@ -1071,6 +1044,9 @@ class ClipboardApp(Adw.Application):
         self.refresh_list(keep_order=True)
 
     def clear_unpinned(self, *_):
+        for item in self.history:
+            if not item.get("pinned"):
+                self._cleanup_item_files(item)
         self.history = [i for i in self.history if i.get("pinned")]
         self.save_history()
         self.refresh_list()
@@ -1083,22 +1059,27 @@ class ClipboardApp(Adw.Application):
         item = row.item_data
         if item.get("type") == "image_data" and os.path.exists(item["text"]):
             texture = Gdk.Texture.new_from_filename(item["text"])
-            self.last_image_bytes = texture.save_to_png_bytes().get_data()
+            png_bytes = texture.save_to_png_bytes().get_data()
+            self.last_image_bytes = png_bytes
+            self.last_text = ""
             self.clipboard.set(texture)
             if os.environ.get("XDG_SESSION_TYPE") == "wayland":
                 try:
-                    with open(item["text"], "rb") as img_f:
-                        subprocess.Popen(
-                            ["wl-copy", "--type", "image/png"],
-                            stdin=img_f,
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                        )
+                    p = subprocess.Popen(
+                        ["wl-copy", "--type", "image/png"],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    if p.stdin:
+                        p.stdin.write(png_bytes)
+                        p.stdin.close()
                 except OSError:
                     pass
         else:
             text = item["text"]
             self.last_text = text
+            self.last_image_bytes = None
             self.clipboard.set(text)
             if os.environ.get("XDG_SESSION_TYPE") == "wayland":
                 try:
@@ -1121,9 +1102,7 @@ class ClipboardApp(Adw.Application):
 
     def on_key_pressed(self, _, keyval, keycode, state):
         if keyval == Gdk.KEY_space:
-            if self.search.has_focus():
-                return False
-            return True
+            return not self.search.has_focus()
         if keyval == Gdk.KEY_Escape:
             self.win.set_visible(False)
             return True
@@ -1131,13 +1110,7 @@ class ClipboardApp(Adw.Application):
             if self.search.has_focus() and self.search.get_text():
                 return False
             if row := self.listbox.get_selected_row():
-                idx = row.get_index()
                 self.delete_item(None, row.item_data)
-                next_row = self.listbox.get_row_at_index(
-                    idx
-                ) or self.listbox.get_row_at_index(idx - 1)
-                if next_row:
-                    self.listbox.select_row(next_row)
             return True
         if (state & Gdk.ModifierType.ALT_MASK) and (Gdk.KEY_1 <= keyval <= Gdk.KEY_9):
             idx = keyval - Gdk.KEY_1
