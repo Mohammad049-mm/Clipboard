@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 import sys
 import json
 import os
@@ -84,6 +84,23 @@ row.clip-row.drop-line-bottom {
     border-bottom: 2px solid #0A84FF;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
+}
+row.clip-row:focus,
+row.clip-row:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+row.clip-row.pinned-row {
+    background-color: rgba(10, 132, 255, 0.10);
+}
+row.clip-row.pinned-row:selected {
+    background-color: #0A84FF;
+}
+.pin-active {
+    color: #64D2FF;
+}
+row.clip-row:selected .pin-active {
+    color: #ffffff;
 }
 row.clip-row:selected {
     background-color: #0A84FF;
@@ -246,9 +263,9 @@ class ClipboardApp(Adw.Application):
         self.listbox.connect("row-activated", self.on_row_activated)
         self.listbox.connect("row-selected", self.on_row_selected)
 
-        left_scroll = Gtk.ScrolledWindow()
-        left_scroll.set_child(self.listbox)
-        paned.set_start_child(left_scroll)
+        self.left_scroll = Gtk.ScrolledWindow()
+        self.left_scroll.set_child(self.listbox)
+        paned.set_start_child(self.left_scroll)
 
         # Rechte Vorschau-Spalte
         self.preview_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -264,7 +281,7 @@ class ClipboardApp(Adw.Application):
         self.count_label.add_css_class("dim-label")
         footer.append(self.count_label)
 
-        hint_lbl = Gtk.Label(label="↵ Kopieren   •   Esc Schließen")
+        hint_lbl = Gtk.Label(label="↵ Kopieren • Entf Löschen • Esc")
         hint_lbl.add_css_class("dim-label")
         footer.append(hint_lbl)
         root.append(footer)
@@ -293,14 +310,15 @@ class ClipboardApp(Adw.Application):
         if os.environ.get("XDG_SESSION_TYPE") != "wayland":
             return
         try:
-            proc = subprocess.Popen(
-                ["wl-paste", "--watch", "echo", "changed"],
+            self.wayland_proc = subprocess.Popen(
+                ["stdbuf", "-oL", "wl-paste", "--watch", "echo", "changed"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 text=True,
+                bufsize=1,
             )
-            if proc.stdout:
-                GLib.io_add_watch(proc.stdout, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_wayland_event)
+            if self.wayland_proc.stdout:
+                GLib.io_add_watch(self.wayland_proc.stdout, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_wayland_event)
         except OSError:
             return
 
@@ -310,13 +328,19 @@ class ClipboardApp(Adw.Application):
         line = source.readline()
         if not line:
             return False
-        self.read_wayland_direct()
+        GLib.timeout_add(50, self._delayed_wayland_read)
         return True
+
+    def _delayed_wayland_read(self):
+        self.read_wayland_direct()
+        return False
 
     def read_wayland_direct(self):
         try:
-            types = subprocess.check_output(["wl-paste", "--list-types"], text=True, stderr=subprocess.DEVNULL)
-            if "image/png" in types:
+            types = subprocess.check_output(["wl-paste", "--list-types"], text=True, stderr=subprocess.DEVNULL, timeout=1)
+            mime_lines = [t.strip() for t in types.splitlines()]
+            has_text = any(t.startswith("text/plain") for t in mime_lines)
+            if "image/png" in mime_lines and not has_text:
                 png_bytes = subprocess.check_output(["wl-paste", "--type", "image/png"], stderr=subprocess.DEVNULL)
                 if png_bytes and png_bytes != self.last_image_bytes:
                     self.last_image_bytes = png_bytes
@@ -592,12 +616,14 @@ class ClipboardApp(Adw.Application):
 
         self.preview_box.append(meta)
 
-    def refresh_list(self, *_):
+    def refresh_list(self, *args, keep_order=False):
+        prev_row = self.listbox.get_selected_row()
+        prev_item = getattr(prev_row, "item_data", None)
         query = self.search.get_text().lower()
         while (child := self.listbox.get_first_child()):
             self.listbox.remove(child)
 
-        sorted_items = sorted(self.history, key=lambda x: not x.get("pinned", False))
+        sorted_items = self.history if keep_order else sorted(self.history, key=lambda x: not x.get("pinned", False))
         visible_idx = 0
         for item in sorted_items:
             kind, title, subtitle, thumb_path, _ = self.analyze_item(item)
@@ -608,6 +634,8 @@ class ClipboardApp(Adw.Application):
 
             row = Gtk.ListBoxRow()
             row.add_css_class("clip-row")
+            if item.get("pinned"):
+                row.add_css_class("pinned-row")
             row.item_data = item
             row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             row_box.append(self.create_icon_or_thumb(kind, thumb_path, size=36))
@@ -643,9 +671,15 @@ class ClipboardApp(Adw.Application):
                 valign=Gtk.Align.CENTER,
                 tooltip_text="Anpinnen / Lösen",
             )
-            if not item.get("pinned"):
+            if item.get("pinned"):
+                pin_btn.add_css_class("pin-active")
+                pin_btn.set_opacity(1.0)
+            else:
                 pin_btn.set_opacity(0.25)
-            pin_btn.connect("clicked", self.toggle_pin, item)
+            def on_pin_click(_, r=row, it=item):
+                self.listbox.select_row(r)
+                self.toggle_pin(None, it)
+            pin_btn.connect("clicked", on_pin_click)
             btn_box.append(pin_btn)
 
             del_btn = Gtk.Button(
@@ -654,12 +688,18 @@ class ClipboardApp(Adw.Application):
                 valign=Gtk.Align.CENTER,
                 tooltip_text="Eintrag löschen",
             )
-            del_btn.set_opacity(0.35)
+            if item.get("pinned"):
+                del_btn.set_sensitive(False)
+                del_btn.set_opacity(0.12)
+                del_btn.set_tooltip_text("Gepinnt (erst Pin lösen)")
+            else:
+                del_btn.set_opacity(0.35)
             del_btn.connect("clicked", self.delete_item, item)
             btn_box.append(del_btn)
             row_box.append(btn_box)
 
             gesture = Gtk.GestureDrag()
+            gesture.set_propagation_phase(Gtk.PropagationPhase.BUBBLE)
             self._drag_target_idx = None
 
             def clear_drop_lines():
@@ -720,8 +760,18 @@ class ClipboardApp(Adw.Application):
             visible_idx += 1
 
         self.count_label.set_text(f"{len(self.history)} Einträge")
-        if first := self.listbox.get_row_at_index(0):
-            self.listbox.select_row(first)
+        restored = False
+        if prev_item is not None:
+            idx = 0
+            while (r := self.listbox.get_row_at_index(idx)):
+                if getattr(r, "item_data", None) is prev_item:
+                    self.listbox.select_row(r)
+                    restored = True
+                    break
+                idx += 1
+        if not restored:
+            if first := self.listbox.get_row_at_index(0):
+                self.listbox.select_row(first)
 
     def on_row_dropped(self, _target, value, _x, _y, target_item):
         try:
@@ -741,8 +791,20 @@ class ClipboardApp(Adw.Application):
             return True
         return False
 
-    def delete_item(self, _, item):
+    def delete_item(self, btn, item):
+        if item.get("pinned"):
+            self.count_label.set_text("📌 Gepinnte Einträge sind geschützt")
+            return
         if item in self.history:
+            # Merken, an welcher sichtbaren Position das gelöschte Element stand
+            del_vis_idx = None
+            idx = 0
+            while (r := self.listbox.get_row_at_index(idx)):
+                if getattr(r, "item_data", None) is item:
+                    del_vis_idx = idx
+                    break
+                idx += 1
+
             self.history.remove(item)
             if item.get("type") == "image_data" and os.path.exists(item["text"]):
                 try:
@@ -752,10 +814,16 @@ class ClipboardApp(Adw.Application):
             self.save_history()
             self.refresh_list()
 
+            # Direkt die nächste (oder beim letzten Element die vorherige) Zeile auswählen
+            if del_vis_idx is not None:
+                target = self.listbox.get_row_at_index(del_vis_idx) or self.listbox.get_row_at_index(max(0, del_vis_idx - 1))
+                if target:
+                    self.listbox.select_row(target)
+
     def toggle_pin(self, _, item):
         item["pinned"] = not item.get("pinned", False)
         self.save_history()
-        self.refresh_list()
+        self.refresh_list(keep_order=True)
 
     def clear_unpinned(self, *_):
         self.history = [i for i in self.history if i.get("pinned")]
@@ -772,10 +840,34 @@ class ClipboardApp(Adw.Application):
             texture = Gdk.Texture.new_from_filename(item["text"])
             self.last_image_bytes = texture.save_to_png_bytes().get_data()
             self.clipboard.set(texture)
+            if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+                try:
+                    with open(item["text"], "rb") as img_f:
+                        subprocess.Popen(
+                            ["wl-copy", "--type", "image/png"],
+                            stdin=img_f,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                except OSError:
+                    pass
         else:
             text = item["text"]
             self.last_text = text
             self.clipboard.set(text)
+            if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+                try:
+                    p = subprocess.Popen(
+                        ["wl-copy"],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    if p.stdin:
+                        p.stdin.write(text.encode("utf-8"))
+                        p.stdin.close()
+                except OSError:
+                    pass
         self.count_label.set_text("✓ In Zwischenablage kopiert")
 
     def on_close_request(self, _win):
@@ -783,8 +875,22 @@ class ClipboardApp(Adw.Application):
         return True
 
     def on_key_pressed(self, _, keyval, keycode, state):
+        if keyval == Gdk.KEY_space:
+            if self.search.has_focus():
+                return False
+            return True
         if keyval == Gdk.KEY_Escape:
             self.win.set_visible(False)
+            return True
+        if keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
+            if self.search.has_focus() and self.search.get_text():
+                return False
+            if row := self.listbox.get_selected_row():
+                idx = row.get_index()
+                self.delete_item(None, row.item_data)
+                next_row = self.listbox.get_row_at_index(idx) or self.listbox.get_row_at_index(idx - 1)
+                if next_row:
+                    self.listbox.select_row(next_row)
             return True
         if (state & Gdk.ModifierType.ALT_MASK) and (Gdk.KEY_1 <= keyval <= Gdk.KEY_9):
                 idx = keyval - Gdk.KEY_1
@@ -797,6 +903,16 @@ class ClipboardApp(Adw.Application):
             next_idx = idx + 1 if keyval == Gdk.KEY_Down else max(0, idx - 1)
             if next_row := self.listbox.get_row_at_index(next_idx):
                 self.listbox.select_row(next_row)
+                vadj = self.left_scroll.get_vadjustment()
+                alloc = next_row.get_allocation()
+                top = alloc.y
+                bottom = alloc.y + alloc.height
+                view_top = vadj.get_value()
+                view_bottom = view_top + vadj.get_page_size()
+                if bottom > view_bottom:
+                    vadj.set_value(bottom - vadj.get_page_size() + 6)
+                elif top < view_top:
+                    vadj.set_value(max(0, top - 6))
             return True
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             self.activate_selected_row()
