@@ -664,7 +664,7 @@ class ClipboardApp(Adw.Application):
 
         clean = " ".join(raw_text.split())
         kind = "link" if clean.startswith(("http://", "https://")) else "text"
-        return kind, clean, f"{ts_str} • {len(raw_text)} Zeichen", None, None
+        return kind, clean, ts_str, None, None
 
     def create_icon_or_thumb(self, kind, thumb_path, size=36):
         box = Gtk.Box(
