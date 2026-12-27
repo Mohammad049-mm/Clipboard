@@ -6,24 +6,22 @@ BIN_DIR="$HOME/.local/bin"
 ICON_BASE="$HOME/.local/share/icons/hicolor"
 DESKTOP_DIR="$HOME/.local/share/applications"
 
-mkdir -p "$BIN_DIR" "$DESKTOP_DIR" \
-    "$ICON_BASE/512x512/apps" \
-    "$ICON_BASE/256x256/apps" \
-    "$ICON_BASE/128x128/apps"
+mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_BASE/scalable/apps"
 
-# Alte Namen aufräumen
+# Alte Namen und alte PNG-Icons aufräumen
 rm -f "$DESKTOP_DIR/org.local.ClipboardApp.desktop" \
       "$ICON_BASE/128x128/apps/org.local.ClipboardApp.png" \
-      "$ICON_BASE/scalable/apps/org.local.ClipboardApp.svg"
+      "$ICON_BASE/scalable/apps/org.local.ClipboardApp.svg" \
+      "$ICON_BASE/512x512/apps/$APP_ID.png" \
+      "$ICON_BASE/256x256/apps/$APP_ID.png" \
+      "$ICON_BASE/128x128/apps/$APP_ID.png"
 
 cp "./clipboard" "$BIN_DIR/clipboard"
 chmod +x "$BIN_DIR/clipboard"
 ln -sf "$BIN_DIR/clipboard" "$BIN_DIR/Clipboard"
 
-# Icon in voller Auflösung (512x512 + 256x256 + 128x128) installieren
-cp "./icon.png" "$ICON_BASE/512x512/apps/$APP_ID.png"
-cp "./icon.png" "$ICON_BASE/256x256/apps/$APP_ID.png"
-cp "./icon.png" "$ICON_BASE/128x128/apps/$APP_ID.png"
+# Skalierbares SVG-Icon installieren
+cp "./icon.svg" "$ICON_BASE/scalable/apps/$APP_ID.svg"
 
 if [ "$XDG_SESSION_TYPE" = "wayland" ] && ! command -v wl-paste >/dev/null 2>&1; then
     if command -v dnf >/dev/null 2>&1; then
@@ -51,3 +49,4 @@ gtk-update-icon-cache -f -t "$ICON_BASE" 2>/dev/null || true
 update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
 
 echo "Fertig! Starte Clipboard über das App-Menü oder mit dem Befehl 'Clipboard'."
+

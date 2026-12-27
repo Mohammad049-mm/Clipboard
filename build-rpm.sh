@@ -5,7 +5,7 @@ WORKDIR="$(mktemp -d)"
 mkdir -p "$WORKDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
 mkdir -p "$WORKDIR/SOURCES/clipboard-1.0.0"
-cp ./clipboard ./icon.png "$WORKDIR/SOURCES/clipboard-1.0.0/"
+cp ./clipboard ./icon.svg "$WORKDIR/SOURCES/clipboard-1.0.0/"
 chmod 0755 "$WORKDIR/SOURCES/clipboard-1.0.0/clipboard"
 
 # Desktop-Datei
@@ -39,9 +39,7 @@ Ein moderner Zwischenablage-Verlauf für GNOME (Wayland & X11) mit Live-Vorschau
 install -D -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 ln -s clipboard %{buildroot}%{_bindir}/Clipboard
 install -D -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
-install -D -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/io.github.mohammad049.Clipboard.png
-install -D -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/io.github.mohammad049.Clipboard.png
-install -D -m 0644 icon.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
+install -D -m 0644 icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.mohammad049.Clipboard.svg
 
 %post
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
@@ -51,13 +49,11 @@ update-desktop-database /usr/share/applications 2>/dev/null || true
 %attr(0755, root, root) %{_bindir}/clipboard
 %{_bindir}/Clipboard
 %{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
-%{_datadir}/icons/hicolor/512x512/apps/io.github.mohammad049.Clipboard.png
-%{_datadir}/icons/hicolor/256x256/apps/io.github.mohammad049.Clipboard.png
-%{_datadir}/icons/hicolor/128x128/apps/io.github.mohammad049.Clipboard.png
+%{_datadir}/icons/hicolor/scalable/apps/io.github.mohammad049.Clipboard.svg
 
 %changelog
 * Sun Dec 27 2026 Mohammad <mohammad@localhost> - 1.0.0-1
-- Resize app icon for GNOME and install 512x512/256x256/128x128 icons
+- Switch app icon to scalable SVG for GNOME
 SPEC_END
 
 rpmbuild --define "_topdir $WORKDIR" -bb "$WORKDIR/SPECS/clipboard.spec"
@@ -65,3 +61,4 @@ rm -f ./clipboard-*.rpm
 cp "$WORKDIR/RPMS/x86_64/clipboard-1.0.0-1.x86_64.rpm" .
 rm -rf "$WORKDIR"
 echo "Fertig: $(ls -lh clipboard-1.0.0-1.x86_64.rpm)"
+
