@@ -792,9 +792,10 @@ class ClipboardApp(Adw.Application):
         pill = Gtk.Label(label=type_names.get(kind, "TEXT"))
         pill.add_css_class("type-pill")
         top_meta.append(pill)
-        t_lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
-        t_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        top_meta.append(t_lbl)
+        if kind != "text":
+            t_lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
+            t_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            top_meta.append(t_lbl)
         meta.append(top_meta)
 
         top_meta = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
