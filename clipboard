@@ -42,6 +42,7 @@ window.app-window {
 }
 
 .top-bar {
+    background-color: #2b2b2e;
     padding: 12px 14px 8px 14px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -50,10 +51,16 @@ entry.app-search, entry.app-search:focus, entry.app-search:focus-within {
     background: transparent;
     border: none;
     outline: none;
+    outline-width: 0;
     box-shadow: none;
     font-size: 1.12em;
     font-weight: 400;
     padding: 4px 6px;
+}
+
+.filter-bar {
+    background-color: #2b2b2e;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .segmented-bar {
@@ -321,8 +328,9 @@ class ClipboardApp(Adw.Application):
         root.append(win_handle)
 
         # Filter-Tabs
-        filter_handle = Gtk.WindowHandle()
-        filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        filter_handle = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        filter_handle.add_css_class("filter-bar")
+        filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4, hexpand=True)
         filter_box.add_css_class("segmented-bar")
         filters = [
             ("all", "Alle"),
@@ -343,7 +351,7 @@ class ClipboardApp(Adw.Application):
                 btn.set_group(first_btn)
             btn.connect("toggled", self.on_filter_toggled, key)
             filter_box.append(btn)
-        filter_handle.set_child(filter_box)
+        filter_handle.append(filter_box)
         root.append(filter_handle)
 
         # Zweispaltiges Layout
