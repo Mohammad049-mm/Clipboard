@@ -654,13 +654,13 @@ class ClipboardApp(Adw.Application):
             size_str = self.format_size(first_line)
             subtitle = f"{ts_str} • {size_str}" if size_str else ts_str
             if os.path.isdir(first_line):
-                return "folder", f"📁 {filename}{extra}", subtitle, None, first_line
+                return "folder", f"{filename}{extra}", subtitle, None, first_line
             if ext in IMAGE_EXTS:
-                return "image", f"🖼️ {filename}{extra}", subtitle, first_line, first_line
+                return "image", f"{filename}{extra}", subtitle, first_line, first_line
             if ext in VIDEO_EXTS:
                 v_thumb = self.get_video_thumb(first_line)
-                return "video", f"🎬 {filename}{extra}", subtitle, v_thumb, first_line
-            return "file", f"📄 {filename}{extra}", subtitle, None, first_line
+                return "video", f"{filename}{extra}", subtitle, v_thumb, first_line
+            return "file", f"{filename}{extra}", subtitle, None, first_line
 
         clean = " ".join(raw_text.split())
         kind = "link" if clean.startswith(("http://", "https://")) else "text"
