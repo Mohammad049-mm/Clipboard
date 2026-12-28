@@ -211,6 +211,11 @@ class ClipboardApp(Adw.Application):
     def do_startup(self):
         Adw.Application.do_startup(self)
         self.hold()
+        self.clipboard = Gdk.Display.get_default().get_clipboard()
+        if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+            self.start_wayland_watcher()
+        else:
+            GLib.timeout_add(350, self.read_current_clipboard)
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS.encode())
@@ -396,11 +401,6 @@ class ClipboardApp(Adw.Application):
             self.win.present()
         self.search.grab_focus()
 
-        self.clipboard = Gdk.Display.get_default().get_clipboard()
-        if os.environ.get("XDG_SESSION_TYPE") == "wayland":
-            self.start_wayland_watcher()
-        else:
-            GLib.timeout_add(350, self.read_current_clipboard)
 
     def on_filter_toggled(self, btn, key):
         if btn.get_active():
