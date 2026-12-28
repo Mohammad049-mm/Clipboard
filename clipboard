@@ -2,6 +2,7 @@
 import glob
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 
@@ -1070,9 +1071,8 @@ class ClipboardApp(Adw.Application):
                     restored = True
                     break
                 idx += 1
-        if not restored:
-            if first := self.listbox.get_row_at_index(0):
-                self.listbox.select_row(first)
+        if not restored and (first := self.listbox.get_row_at_index(0)):
+            self.listbox.select_row(first)
 
     def delete_item(self, _btn, item):
         if item.get("pinned"):
