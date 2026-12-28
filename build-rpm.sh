@@ -39,6 +39,8 @@ Ein moderner Zwischenablage-Verlauf für GNOME (Wayland & X11) mit Live-Vorschau
 install -D -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 ln -s clipboard %{buildroot}%{_bindir}/Clipboard
 install -D -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
+install -D -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}/etc/xdg/autostart/io.github.mohammad049.Clipboard.desktop
+sed -i 's|^Exec=.*|Exec=/usr/bin/clipboard --background|' %{buildroot}/etc/xdg/autostart/io.github.mohammad049.Clipboard.desktop
 install -D -m 0644 icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.mohammad049.Clipboard.svg
 ln -sf io.github.mohammad049.Clipboard.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/Clipboard.svg
 ln -sf io.github.mohammad049.Clipboard.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/clipboard.svg
@@ -51,6 +53,7 @@ update-desktop-database /usr/share/applications 2>/dev/null || true
 %attr(0755, root, root) %{_bindir}/clipboard
 %{_bindir}/Clipboard
 %{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
+/etc/xdg/autostart/io.github.mohammad049.Clipboard.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.mohammad049.Clipboard.svg
 %{_datadir}/icons/hicolor/scalable/apps/Clipboard.svg
 %{_datadir}/icons/hicolor/scalable/apps/clipboard.svg

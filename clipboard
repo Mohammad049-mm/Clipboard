@@ -225,7 +225,11 @@ class ClipboardApp(Adw.Application):
                 "Categories=Utility;\n"
                 "X-GNOME-Autostart-enabled=true\n"
             )
-            if not os.path.exists(desktop_file):
+            current = ""
+            if os.path.exists(desktop_file):
+                with open(desktop_file, "r", encoding="utf-8") as df:
+                    current = df.read()
+            if current != content:
                 with open(desktop_file, "w", encoding="utf-8") as df:
                     df.write(content)
         except OSError:
