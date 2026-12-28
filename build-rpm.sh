@@ -40,8 +40,8 @@ install -D -m 0755 clipboard %{buildroot}%{_bindir}/clipboard
 ln -s clipboard %{buildroot}%{_bindir}/Clipboard
 install -D -m 0644 io.github.mohammad049.Clipboard.desktop %{buildroot}%{_datadir}/applications/io.github.mohammad049.Clipboard.desktop
 install -D -m 0644 icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.mohammad049.Clipboard.svg
-ln -s io.github.mohammad049.Clipboard.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/Clipboard.svg
-ln -s io.github.mohammad049.Clipboard.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/clipboard.svg
+ln -sf io.github.mohammad049.Clipboard.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/Clipboard.svg
+ln -sf io.github.mohammad049.Clipboard.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/clipboard.svg
 
 %post
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
