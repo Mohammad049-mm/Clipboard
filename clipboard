@@ -208,9 +208,33 @@ class ClipboardApp(Adw.Application):
         self.pending_thumbs = set()
         self.wayland_proc = None
 
+    def ensure_autostart(self):
+        try:
+            autostart_dir = os.path.expanduser("~/.config/autostart")
+            os.makedirs(autostart_dir, exist_ok=True)
+            desktop_file = os.path.join(autostart_dir, "io.github.mohammad049.Clipboard.desktop")
+            exec_path = shutil.which("clipboard") or os.path.abspath(sys.argv[0])
+            content = (
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=Clipboard\n"
+                "Comment=GTK4 / Libadwaita Clipboard\n"
+                f"Exec={exec_path} --background\n"
+                "Icon=io.github.mohammad049.Clipboard\n"
+                "Terminal=false\n"
+                "Categories=Utility;\n"
+                "X-GNOME-Autostart-enabled=true\n"
+            )
+            if not os.path.exists(desktop_file):
+                with open(desktop_file, "w", encoding="utf-8") as df:
+                    df.write(content)
+        except OSError:
+            pass
+
     def do_startup(self):
         Adw.Application.do_startup(self)
         self.hold()
+        self.ensure_autostart()
         self.clipboard = Gdk.Display.get_default().get_clipboard()
         GLib.timeout_add(450, self.read_current_clipboard)
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
@@ -527,6 +551,32 @@ class ClipboardApp(Adw.Application):
             self.read_current_clipboard()
 
     def read_current_clipboard(self):
+        try:
+            targets = subprocess.check_output(
+                ["xclip", "-o", "-selection", "clipboard", "-t", "TARGETS"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=1,
+            ).splitlines()
+            if "image/png" in targets:
+                png_bytes = subprocess.check_output(
+                    ["xclip", "-o", "-selection", "clipboard", "-t", "image/png"],
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
+                )
+                self._add_image_to_history(png_bytes)
+                return True
+            clip_text = subprocess.check_output(
+                ["xclip", "-o", "-selection", "clipboard", "-t", "UTF8_STRING"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=1,
+            )
+            self._add_text_to_history(clip_text)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+
         formats = self.clipboard.get_formats()
         if formats.contain_gtype(Gdk.Texture):
             self.clipboard.read_texture_async(None, self.on_texture_read)
