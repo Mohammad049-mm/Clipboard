@@ -614,7 +614,8 @@ class ClipboardApp(Adw.Application):
             return f"Vor {diff // 60} Min."
         if diff < 86400:
             return f"Vor {diff // 3600} Std."
-        return f"Vor {diff // 86400} Tagen"
+        days = diff // 86400
+        return "Vor 1 Tag" if days == 1 else f"Vor {days} Tagen"
 
     def format_size(self, path):
         try:
