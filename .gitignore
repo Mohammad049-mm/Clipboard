@@ -3,3 +3,12 @@ __pycache__/
 *.rpm
 *.rpm
 *.rpm
+
+# Python & pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Build-Artefakte
+*.rpm
