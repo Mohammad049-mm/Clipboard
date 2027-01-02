@@ -1,0 +1,41 @@
+name: CI (Tests & RPM Build)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Abhängigkeiten installieren
+        run: |
+          dnf install -y \
+            python3 \
+            python3-pytest \
+            python3-gobject \
+            gtk4 \
+            libadwaita \
+            rpm-build \
+            desktop-file-utils \
+            gtk4-devel
+
+      - name: Pytest ausführen
+        run: pytest -v
+
+      - name: RPM-Paket bauen
+        run: ./build-rpm.sh
+
+      - name: Gebautes RPM als Artifact hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: clipboard-rpm
+          path: clipboard-*.noarch.rpm
