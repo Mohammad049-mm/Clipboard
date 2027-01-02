@@ -37,7 +37,7 @@ Falls du **Clipboard** per Tastenkombination öffnen möchtest, kannst du in GNO
 Lade die fertige RPM herunter und installiere sie per Doppelklick oder im Terminal:
 
 ```bash
-sudo dnf install ./clipboard-1.0.0-1.x86_64.rpm
+sudo dnf install ./clipboard-1.0.0-1.noarch.rpm
 ```
 
 *(Alle benötigten Abhängigkeiten wie `python3-gobject`, `gtk4`, `libadwaita` und `wl-clipboard` sowie das App-Icon werden automatisch installiert.)*
