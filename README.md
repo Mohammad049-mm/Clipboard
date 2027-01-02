@@ -48,8 +48,3 @@ git clone https://github.com/Mohammad049-mm/Clipboard.git
 cd Clipboard
 ./install.sh
 ```
-
-## Eigenes RPM bauen
-```bash
-./build-rpm.sh
-```
